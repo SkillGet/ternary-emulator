@@ -19,6 +19,7 @@
 """
 
 from .core import (
+    OP_JPOS, OP_JNEG,
     OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
     OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ, OP_NOP,
 )
@@ -34,6 +35,8 @@ MNEMONICS = {
     "JZ": OP_JZ,
     "JNZ": OP_JNZ,
     "NOP": OP_NOP,
+    "JPOS": OP_JPOS,
+    "JNEG": OP_JNEG,
     "HALT": OP_HALT,
 }
 

@@ -4,7 +4,8 @@ from src.ternary.trit import Trit
 from src.ternary.memory import Memory
 from src.ternary.core import (
     Core, OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
-    OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ, OP_NOP,
+    OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ,
+    OP_JPOS, OP_JNEG, OP_NOP,
 )
 from src.ternary.assembler import assemble
 
@@ -163,3 +164,65 @@ class TestAssemblerExt(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestConditionalJumps(unittest.TestCase):
+    """Тесты JPOS и JNEG."""
+
+    def setUp(self):
+        self.mem = Memory(10)
+        self.cpu = Core(self.mem)
+
+    def test_jpos_taken_when_flag_positive(self):
+        # ACC=1, mem=−1 → flag=+1 → JPOS срабатывает
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(-1))
+        prog = [
+            (OP_LOAD, 5), (OP_CMP, 6),  # flag = +1
+            (OP_JPOS, 4),               # прыжок на индекс 4
+            (OP_LOAD, 5),               # пропущено
+            (OP_LOAD, 6), (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))  # загружено из индекса 4
+
+    def test_jpos_not_taken_when_flag_negative(self):
+        # ACC=−1, mem=1 → flag=−1 → JPOS не срабатывает
+        self.mem.write(5, Trit(-1))
+        self.mem.write(6, Trit(1))
+        prog = [
+            (OP_LOAD, 5), (OP_CMP, 6),  # flag = −1
+            (OP_JPOS, 4),               # не срабатывает
+            (OP_LOAD, 6), (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(1))  # загружено из индекса 2
+
+    def test_jneg_taken_when_flag_negative(self):
+        # ACC=−1, mem=1 → flag=−1 → JNEG срабатывает
+        self.mem.write(5, Trit(-1))
+        self.mem.write(6, Trit(1))
+        prog = [
+            (OP_LOAD, 5), (OP_CMP, 6),  # flag = −1
+            (OP_JNEG, 4),               # прыжок на индекс 4
+            (OP_LOAD, 5),               # пропущено
+            (OP_LOAD, 6), (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(1))  # загружено из индекса 4
+
+    def test_jneg_not_taken_when_flag_positive(self):
+        # ACC=1, mem=−1 → flag=+1 → JNEG не срабатывает
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(-1))
+        prog = [
+            (OP_LOAD, 5), (OP_CMP, 6),  # flag = +1
+            (OP_JNEG, 4),               # не срабатывает
+            (OP_LOAD, 6), (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))  # загружено из индекса 2
