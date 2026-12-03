@@ -23,6 +23,8 @@ OP_CMP = "CMP"
 OP_JUMP = "JUMP"
 OP_JZ = "JZ"
 OP_JNZ = "JNZ"
+OP_JPOS = "JPOS"    # Jump if flag > 0 (ACC > mem)
+OP_JNEG = "JNEG"    # Jump if flag < 0 (ACC < mem)
 OP_NOP = "NOP"
 
 
@@ -57,6 +59,7 @@ class Core:
             ("LOAD", addr) / ("STORE", addr)
             ("ADD", addr) / ("SUB", addr) / ("CMP", addr)
             ("JUMP", addr) / ("JZ", addr) / ("JNZ", addr)
+            ("JPOS", addr) / ("JNEG", addr)
         """
         self._program = list(program)
         self._pc = 0
@@ -105,6 +108,12 @@ class Core:
                 self._jump(instr[1])
         elif op == OP_JNZ:
             if self._flag.value != 0:
+                self._jump(instr[1])
+        elif op == OP_JPOS:
+            if self._flag.value > 0:
+                self._jump(instr[1])
+        elif op == OP_JNEG:
+            if self._flag.value < 0:
                 self._jump(instr[1])
         elif op == OP_NOP:
             pass
