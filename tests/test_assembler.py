@@ -56,3 +56,46 @@ HALT     # Стоп
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLabels(unittest.TestCase):
+    """Тесты поддержки меток."""
+
+    def test_label_definition_and_reference(self):
+        source = """
+START:
+    LOAD 5
+    JUMP END
+END:
+    HALT
+"""
+        program = assemble(source)
+        # START = индекс 0, LOAD = 0, JUMP = 1, END = 2, HALT = 2
+        self.assertEqual(program, [
+            (OP_LOAD, 5),
+            ("JUMP", 2),   # прыжок на индекс 2 (END)
+            (OP_HALT,),
+        ])
+
+    def test_forward_reference(self):
+        source = "JUMP L\nL:\nHALT"
+        program = assemble(source)
+        self.assertEqual(program, [("JUMP", 1), (OP_HALT,)])
+
+    def test_backward_reference(self):
+        source = "L:\nHALT\nJUMP L"
+        program = assemble(source)
+        self.assertEqual(program, [(OP_HALT,), ("JUMP", 0)])
+
+    def test_duplicate_label_raises(self):
+        with self.assertRaises(ValueError):
+            assemble("L:\nHALT\nL:\nHALT")
+
+    def test_unresolved_label_raises(self):
+        with self.assertRaises(ValueError):
+            assemble("JUMP MISSING\nHALT")
+
+    def test_case_insensitive_labels(self):
+        source = "start:\nload 5\njump start"
+        program = assemble(source)
+        self.assertEqual(program, [(OP_LOAD, 5), ("JUMP", 0)])

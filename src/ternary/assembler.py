@@ -1,9 +1,10 @@
-"""Простейший троичный ассемблер.
+"""Простейший троичный ассемблер с поддержкой меток.
 
 Преобразует текстовую программу в список инструкций для Core.
 
 Формат входных данных (по одной инструкции на строку):
-    LOAD <addr>
+    LABEL:              # метка (строка, заканчивающаяся ':')
+    LOAD <addr>         # адрес может быть числом или меткой
     STORE <addr>
     ADD <addr>
     SUB <addr>
@@ -41,7 +42,7 @@ NO_ARG_OPS = {OP_HALT, OP_NOP}
 
 
 def assemble(source: str) -> list:
-    """Собрать программу из текста.
+    """Собрать программу из текста (двухпроходный ассемблер).
 
     Args:
         source: многострочный текст программы
@@ -50,13 +51,24 @@ def assemble(source: str) -> list:
         Список инструкций в формате Core: [(OP_LOAD, addr), ...]
 
     Raises:
-        ValueError: при неизвестной мнемонике или некорректном аргументе
+        ValueError: при неизвестной мнемонике, некорректном аргументе
+                    или неразрешённой метке
     """
-    program = []
+    # === Первый проход: собираем метки и индексы инструкций ===
+    labels = {}          # имя метки -> индекс инструкции
+    instructions = []    # [(op, raw_arg, line_no), ...]
+
     for line_no, raw_line in enumerate(source.splitlines(), start=1):
-        # Убираем комментарии и пробелы
         line = raw_line.split("#")[0].strip()
         if not line:
+            continue
+
+        # Строка-метка: "LABEL:"
+        if line.endswith(":"):
+            label_name = line[:-1].strip().upper()
+            if label_name in labels:
+                raise ValueError(f"Line {line_no}: duplicate label '{label_name}'")
+            labels[label_name] = len(instructions)
             continue
 
         parts = line.split()
@@ -70,18 +82,34 @@ def assemble(source: str) -> list:
         op = MNEMONICS[mnemonic]
 
         if op in NO_ARG_OPS:
-            program.append((op,))
+            instructions.append((op, None, line_no))
         else:
             if len(parts) < 2:
                 raise ValueError(
                     f"Line {line_no}: '{mnemonic}' requires an address"
                 )
-            try:
-                addr = int(parts[1])
-            except ValueError:
-                raise ValueError(
-                    f"Line {line_no}: invalid address '{parts[1]}'"
-                )
-            program.append((op, addr))
+            instructions.append((op, parts[1], line_no))
+
+    # === Второй проход: резолвим адреса (числа и метки) ===
+    program = []
+    for op, raw_arg, line_no in instructions:
+        if raw_arg is None:
+            program.append((op,))
+            continue
+
+        # Пробуем как метку сначала
+        label_key = raw_arg.upper()
+        if label_key in labels:
+            program.append((op, labels[label_key]))
+            continue
+
+        # Иначе как число
+        try:
+            addr = int(raw_arg)
+        except ValueError:
+            raise ValueError(
+                f"Line {line_no}: unresolved label or invalid address '{raw_arg}'"
+            )
+        program.append((op, addr))
 
     return program
