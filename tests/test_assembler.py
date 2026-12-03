@@ -36,7 +36,7 @@ HALT     # Стоп
 
     def test_unknown_mnemonic_raises(self):
         with self.assertRaises(ValueError) as ctx:
-            assemble("JUMP 5")
+            assemble("FOOBAR 5")
         self.assertIn("unknown mnemonic", str(ctx.exception))
 
     def test_missing_address_raises(self):

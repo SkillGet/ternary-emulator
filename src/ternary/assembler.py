@@ -6,20 +6,38 @@
     LOAD <addr>
     STORE <addr>
     ADD <addr>
+    SUB <addr>
+    CMP <addr>
+    JUMP <addr>
+    JZ <addr>
+    JNZ <addr>
+    NOP
     HALT
 
 Комментарии начинаются с '#'. Пустые строки игнорируются.
 """
-from .core import OP_HALT, OP_LOAD, OP_STORE, OP_ADD
 
+from .core import (
+    OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
+    OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ, OP_NOP,
+)
 
 # Маппинг мнемоник на коды операций
 MNEMONICS = {
     "LOAD": OP_LOAD,
     "STORE": OP_STORE,
     "ADD": OP_ADD,
+    "SUB": OP_SUB,
+    "CMP": OP_CMP,
+    "JUMP": OP_JUMP,
+    "JZ": OP_JZ,
+    "JNZ": OP_JNZ,
+    "NOP": OP_NOP,
     "HALT": OP_HALT,
 }
+
+# Операции без аргумента
+NO_ARG_OPS = {OP_HALT, OP_NOP}
 
 
 def assemble(source: str) -> list:
@@ -51,7 +69,7 @@ def assemble(source: str) -> list:
 
         op = MNEMONICS[mnemonic]
 
-        if op == OP_HALT:
+        if op in NO_ARG_OPS:
             program.append((op,))
         else:
             if len(parts) < 2:

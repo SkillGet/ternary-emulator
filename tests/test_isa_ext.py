@@ -1,0 +1,165 @@
+"""Тесты расширенного набора команд (stage9)."""
+import unittest
+from src.ternary.trit import Trit
+from src.ternary.memory import Memory
+from src.ternary.core import (
+    Core, OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
+    OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ, OP_NOP,
+)
+from src.ternary.assembler import assemble
+
+
+class TestSubInstruction(unittest.TestCase):
+    def setUp(self):
+        self.mem = Memory(10)
+        self.cpu = Core(self.mem)
+
+    def test_sub_no_borrow(self):
+        # 1 - 0 = 1
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(0))
+        self.cpu.load_program([(OP_LOAD, 5), (OP_SUB, 6), (OP_HALT,)])
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(1))
+
+    def test_sub_with_borrow(self):
+        # 0 - 1 = -1
+        self.mem.write(5, Trit(0))
+        self.mem.write(6, Trit(1))
+        self.cpu.load_program([(OP_LOAD, 5), (OP_SUB, 6), (OP_HALT,)])
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))
+
+    def test_sub_self_is_zero(self):
+        # x - x = 0
+        self.mem.write(5, Trit(-1))
+        self.cpu.load_program([(OP_LOAD, 5), (OP_SUB, 5), (OP_HALT,)])
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(0))
+
+    def test_sub_overflow_wraps(self):
+        # -1 - 1 = -2 -> цифра 1, перенос -1 отбрасывается
+        self.mem.write(5, Trit(-1))
+        self.mem.write(6, Trit(1))
+        self.cpu.load_program([(OP_LOAD, 5), (OP_SUB, 6), (OP_HALT,)])
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(1))
+
+
+class TestCmpInstruction(unittest.TestCase):
+    def setUp(self):
+        self.mem = Memory(10)
+        self.cpu = Core(self.mem)
+
+    def _cmp(self, acc_val, mem_val):
+        self.mem.write(5, Trit(acc_val))
+        self.mem.write(6, Trit(mem_val))
+        self.cpu.load_program([(OP_LOAD, 5), (OP_CMP, 6), (OP_HALT,)])
+        self.cpu.run()
+        return self.cpu.flag
+
+    def test_cmp_equal(self):
+        self.assertEqual(self._cmp(1, 1), Trit(0))
+
+    def test_cmp_greater(self):
+        self.assertEqual(self._cmp(1, -1), Trit(1))
+
+    def test_cmp_less(self):
+        self.assertEqual(self._cmp(-1, 1), Trit(-1))
+
+    def test_cmp_zero_vs_minus(self):
+        self.assertEqual(self._cmp(0, -1), Trit(1))
+
+
+class TestJumps(unittest.TestCase):
+    def setUp(self):
+        self.mem = Memory(10)
+        self.cpu = Core(self.mem)
+
+    def test_jump_unconditional(self):
+        # 0: JUMP 2 пропускает индекс 1
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(-1))
+        prog = [(OP_JUMP, 2), (OP_LOAD, 5), (OP_LOAD, 6), (OP_HALT,)]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))
+
+    def test_jz_taken_when_flag_zero(self):
+        # Флаг сброшен при загрузке -> JZ срабатывает
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(-1))
+        prog = [(OP_JZ, 2), (OP_LOAD, 5), (OP_LOAD, 6), (OP_HALT,)]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))
+
+    def test_jz_not_taken_when_flag_set(self):
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(-1))
+        prog = [
+            (OP_LOAD, 5), (OP_CMP, 6),  # flag = +1
+            (OP_JZ, 5),                 # не срабатывает
+            (OP_LOAD, 6), (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))
+
+    def test_jnz_taken_when_flag_set(self):
+        self.mem.write(5, Trit(1))
+        self.mem.write(6, Trit(-1))
+        prog = [
+            (OP_LOAD, 5), (OP_CMP, 6),  # flag = +1
+            (OP_JNZ, 4),                # прыжок на индекс 4
+            (OP_LOAD, 5),               # пропущено
+            (OP_LOAD, 6), (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))
+
+    def test_jump_invalid_target_raises(self):
+        self.cpu.load_program([(OP_JUMP, 99), (OP_HALT,)])
+        with self.assertRaises(ValueError):
+            self.cpu.run()
+
+    def test_jump_negative_target_raises(self):
+        self.cpu.load_program([(OP_JUMP, -1), (OP_HALT,)])
+        with self.assertRaises(ValueError):
+            self.cpu.run()
+
+
+class TestNop(unittest.TestCase):
+    def setUp(self):
+        self.mem = Memory(10)
+        self.cpu = Core(self.mem)
+
+    def test_nop_does_nothing(self):
+        self.mem.write(5, Trit(1))
+        prog = [(OP_NOP,), (OP_LOAD, 5), (OP_NOP,), (OP_HALT,)]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(1))
+        self.assertEqual(self.cpu.pc, 4)
+
+
+class TestAssemblerExt(unittest.TestCase):
+    def test_new_mnemonics(self):
+        source = "SUB 1\nCMP 2\nJUMP 3\nJZ 4\nJNZ 5\nNOP\nHALT"
+        program = assemble(source)
+        self.assertEqual(program, [
+            (OP_SUB, 1), (OP_CMP, 2), (OP_JUMP, 3),
+            (OP_JZ, 4), (OP_JNZ, 5), (OP_NOP,), (OP_HALT,),
+        ])
+
+    def test_nop_without_address(self):
+        self.assertEqual(assemble("NOP"), [(OP_NOP,)])
+
+    def test_jump_requires_address(self):
+        with self.assertRaises(ValueError):
+            assemble("JUMP")
+
+
+if __name__ == "__main__":
+    unittest.main()

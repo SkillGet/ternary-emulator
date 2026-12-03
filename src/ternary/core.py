@@ -3,30 +3,37 @@
 Архитектура: программа — список инструкций (op, addr), данные — в Memory.
 Инструкции хранятся отдельно от тритовой памяти, чтобы не нарушать
 диапазон трита {-1, 0, +1}.
+
+Регистры:
+- PC (program counter): индекс текущей инструкции в программе
+- ACC (accumulator): аккумулятор (трит)
+- FLAG: флаг сравнения (трит: -1 меньше, 0 равно, +1 больше)
 """
+
 from .trit import Trit
 from .memory import Memory
-
 
 # Коды операций (обычные int, НЕ триты)
 OP_HALT = "HALT"
 OP_LOAD = "LOAD"
 OP_STORE = "STORE"
 OP_ADD = "ADD"
+OP_SUB = "SUB"
+OP_CMP = "CMP"
+OP_JUMP = "JUMP"
+OP_JZ = "JZ"
+OP_JNZ = "JNZ"
+OP_NOP = "NOP"
 
 
 class Core:
-    """Минимальное троичное процессорное ядро.
-
-    Регистры:
-    - PC (program counter): индекс текущей инструкции в программе
-    - ACC (accumulator): аккумулятор (трит)
-    """
+    """Минимальное троичное процессорное ядро."""
 
     def __init__(self, memory: Memory) -> None:
         self._memory = memory
         self._pc = 0
         self._acc = Trit(0)
+        self._flag = Trit(0)
         self._running = False
         self._program = []
 
@@ -38,18 +45,29 @@ class Core:
     def acc(self) -> Trit:
         return self._acc
 
+    @property
+    def flag(self) -> Trit:
+        return self._flag
+
     def load_program(self, program: list) -> None:
         """Загрузить программу.
 
         program: список инструкций, каждая — tuple:
-            ("HALT",)
-            ("LOAD", addr)
-            ("STORE", addr)
-            ("ADD", addr)
+            ("HALT",) / ("NOP",)
+            ("LOAD", addr) / ("STORE", addr)
+            ("ADD", addr) / ("SUB", addr) / ("CMP", addr)
+            ("JUMP", addr) / ("JZ", addr) / ("JNZ", addr)
         """
         self._program = list(program)
         self._pc = 0
         self._acc = Trit(0)
+        self._flag = Trit(0)
+
+    def _jump(self, target: int) -> None:
+        """Безопасный переход: цель в пределах [0, len(program)]."""
+        if target < 0 or target > len(self._program):
+            raise ValueError(f"Invalid jump target: {target}")
+        self._pc = target
 
     def step(self) -> bool:
         """Выполнить одну инструкцию."""
@@ -67,16 +85,29 @@ class Core:
             self._running = False
             return False
         elif op == OP_LOAD:
-            addr = instr[1]
-            self._acc = self._memory.read(addr)
+            self._acc = self._memory.read(instr[1])
         elif op == OP_STORE:
-            addr = instr[1]
-            self._memory.write(addr, self._acc)
+            self._memory.write(instr[1], self._acc)
         elif op == OP_ADD:
-            addr = instr[1]
-            mem_val = self._memory.read(addr)
-            result, _carry = self._acc.add(mem_val)
-            self._acc = result
+            mem_val = self._memory.read(instr[1])
+            self._acc, _carry = self._acc.add(mem_val)
+        elif op == OP_SUB:
+            mem_val = self._memory.read(instr[1])
+            self._acc, _carry = self._acc.add(mem_val.negate())
+        elif op == OP_CMP:
+            mem_val = self._memory.read(instr[1])
+            diff = self._acc.value - mem_val.value
+            self._flag = Trit(-1 if diff < 0 else (1 if diff > 0 else 0))
+        elif op == OP_JUMP:
+            self._jump(instr[1])
+        elif op == OP_JZ:
+            if self._flag.value == 0:
+                self._jump(instr[1])
+        elif op == OP_JNZ:
+            if self._flag.value != 0:
+                self._jump(instr[1])
+        elif op == OP_NOP:
+            pass
         else:
             raise ValueError(f"Unknown opcode: {op}")
 
