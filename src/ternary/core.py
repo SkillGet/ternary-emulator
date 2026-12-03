@@ -26,6 +26,10 @@ OP_JNZ = "JNZ"
 OP_JPOS = "JPOS"    # Jump if flag > 0 (ACC > mem)
 OP_JNEG = "JNEG"    # Jump if flag < 0 (ACC < mem)
 OP_NOP = "NOP"
+OP_LOAD_CONST = "LOAD_CONST"
+OP_ADD_TEMP = "ADD_TEMP"
+OP_SUB_TEMP = "SUB_TEMP"
+OP_CMP_TEMP = "CMP_TEMP"
 
 
 class Core:
@@ -116,6 +120,22 @@ class Core:
             if self._flag.value < 0:
                 self._jump(instr[1])
         elif op == OP_NOP:
+            pass
+        elif op == OP_LOAD_CONST:
+            val = instr[1]
+            # Конвертируем целое число в трит (для одиночных значений)
+            if val == 0:
+                self._acc = Trit(0)
+            elif val > 0:
+                self._acc = Trit(1)
+            else:
+                self._acc = Trit(-1)
+        elif op == OP_ADD_TEMP:
+            # TODO: реализовать стек значений для полноценной арифметики
+            pass
+        elif op == OP_SUB_TEMP:
+            pass
+        elif op == OP_CMP_TEMP:
             pass
         else:
             raise ValueError(f"Unknown opcode: {op}")

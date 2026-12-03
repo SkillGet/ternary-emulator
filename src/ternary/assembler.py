@@ -19,6 +19,7 @@
 """
 
 from .core import (
+    OP_LOAD_CONST, OP_ADD_TEMP, OP_SUB_TEMP, OP_CMP_TEMP,
     OP_JPOS, OP_JNEG,
     OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
     OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ, OP_NOP,
@@ -38,6 +39,10 @@ MNEMONICS = {
     "JPOS": OP_JPOS,
     "JNEG": OP_JNEG,
     "HALT": OP_HALT,
+    "LOAD_CONST": OP_LOAD_CONST,
+    "ADD_TEMP": OP_ADD_TEMP,
+    "SUB_TEMP": OP_SUB_TEMP,
+    "CMP_TEMP": OP_CMP_TEMP,
 }
 
 # Операции без аргумента
