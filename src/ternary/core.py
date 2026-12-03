@@ -30,6 +30,9 @@ OP_LOAD_CONST = "LOAD_CONST"
 OP_ADD_TEMP = "ADD_TEMP"
 OP_SUB_TEMP = "SUB_TEMP"
 OP_CMP_TEMP = "CMP_TEMP"
+OP_LOAD_CONST_ZERO = "LOAD_CONST_ZERO"
+OP_LOAD_CONST_ONE = "LOAD_CONST_ONE"
+OP_LOAD_CONST_NEG = "LOAD_CONST_NEG"
 
 
 class Core:
@@ -137,6 +140,12 @@ class Core:
             pass
         elif op == OP_CMP_TEMP:
             pass
+        elif op == OP_LOAD_CONST_ZERO:
+            self._acc = Trit(0)
+        elif op == OP_LOAD_CONST_ONE:
+            self._acc = Trit(1)
+        elif op == OP_LOAD_CONST_NEG:
+            self._acc = Trit(-1)
         else:
             raise ValueError(f"Unknown opcode: {op}")
 
