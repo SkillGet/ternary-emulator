@@ -25,7 +25,7 @@ class CodeGenerator:
             self.next_addr += 1
         return self.var_map[name]
 
-    def emit(self, *instr):
+    def emit(self, instr):
         self.instructions.append(instr)
 
     def gen(self, program: Program) -> tuple[list, dict]:
