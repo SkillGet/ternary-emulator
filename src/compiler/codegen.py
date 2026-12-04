@@ -1,50 +1,134 @@
-"""Генератор троичного ассемблера из AST TRLang (регистровая модель)."""
+"""Генератор кода: AST TRLang -> инструкции Core.
+
+Модель памяти:
+- трит-переменные и элементы массивов: 1 ячейка;
+- word-переменные, счётчики циклов, служебные слоты: 4 ячейки (±40);
+- служебные слоты: addr_slot (адрес для arr[i]), tmp_word/tmp_word2,
+  trit_tmp, one_slot.
+
+Метки испускаются как маркеры ("LABEL", name) и разрешаются
+двухпроходным методом в _resolve_labels().
+"""
 from .parser import (
     Program, Declaration, Assignment, Literal, Variable, BinaryOp,
-    IfStatement, ForLoop
+    IfStatement, ForLoop,
 )
+
+WORD_SIZE = 4
+COMPARE_OPS = {'<', '>', '==', '!=', '<=', '>='}
 
 
 class CodeGenerator:
-    """Преобразует AST TRLang в список инструкций для Core."""
-
     def __init__(self):
-        self.instructions = []      # [(op, arg?), ...]
-        self.var_map = {}           # имя переменной → адрес в памяти
-        self.next_addr = 20         # начинаем данные с адреса 20
+        self.instructions = []
+        self.var_map = {}
+        self.var_kind = {}
+        self.next_addr = 20
         self.label_counter = 0
-        self.temp_addr = 30         # временная ячейка для промежуточных вычислений
+        self._addr_slot = None
+        self._tmp_word = None
+        self._tmp_word2 = None
+        self._trit_tmp = None
+        self._one_slot = None
 
-    def new_label(self) -> str:
-        self.label_counter += 1
-        return f"L{self.label_counter}"
-
-    def alloc_var(self, name: str) -> int:
+    # --- аллокация ---
+    def alloc_trit(self, name):
         if name not in self.var_map:
             self.var_map[name] = self.next_addr
+            self.var_kind[name] = 'trit'
             self.next_addr += 1
         return self.var_map[name]
+
+    def alloc_word(self, name):
+        if name not in self.var_map:
+            self.var_map[name] = self.next_addr
+            self.var_kind[name] = 'word'
+            self.next_addr += WORD_SIZE
+        return self.var_map[name]
+
+    def addr_slot(self):
+        if self._addr_slot is None:
+            self._addr_slot = self.next_addr
+            self.next_addr += WORD_SIZE
+        return self._addr_slot
+
+    def tmp_word(self):
+        if self._tmp_word is None:
+            self._tmp_word = self.next_addr
+            self.next_addr += WORD_SIZE
+        return self._tmp_word
+
+    def tmp_word2(self):
+        if self._tmp_word2 is None:
+            self._tmp_word2 = self.next_addr
+            self.next_addr += WORD_SIZE
+        return self._tmp_word2
+
+    def trit_tmp(self):
+        if self._trit_tmp is None:
+            self._trit_tmp = self.next_addr
+            self.next_addr += 1
+        return self._trit_tmp
+
+    def one_slot(self):
+        if self._one_slot is None:
+            self._one_slot = self.next_addr
+            self.next_addr += WORD_SIZE
+        return self._one_slot
+
+    def new_label(self):
+        self.label_counter += 1
+        return f"L{self.label_counter}"
 
     def emit(self, instr):
         self.instructions.append(instr)
 
-    def gen(self, program: Program) -> tuple[list, dict]:
-        """Главная точка входа: AST → список инструкций + карта переменных."""
-        
-        # Обработка деклараций
+    # --- точка входа ---
+    def gen(self, program: Program):
         for decl in program.declarations:
-            addr = self.alloc_var(decl.name)
-            if decl.init is not None:
-                self.gen_expr(decl.init)
-                self.emit(("STORE", addr))
+            if decl.dtype == 'word':
+                addr = self.alloc_word(decl.name)
+                if decl.init is not None:
+                    self.gen_expr_word(decl.init, addr)
+            else:
+                addr = self.alloc_trit(decl.name)
+                if decl.init is not None:
+                    self.gen_expr_trit(decl.init)
+                    self.emit(("STORE", addr))
 
-        # Генерация тела программы
+        # Инициализация служебной константы 1 (для инкрементов)
+        self.emit(("LOADW_CONST", self.one_slot(), 1))
+
         for stmt in program.statements:
             self.gen_stmt(stmt)
 
         self.emit(("HALT",))
-        return self.instructions, self.var_map
+        return self._resolve_labels(), self.var_map
 
+    def _resolve_labels(self):
+        """Двухпроходное разрешение меток внутри codegen."""
+        index = {}
+        for i, instr in enumerate(self.instructions):
+            if instr[0] == "LABEL":
+                index[instr[1]] = len(index) * 0 + sum(
+                    1 for x in self.instructions[:i] if x[0] != "LABEL"
+                )
+        out = []
+        for instr in self.instructions:
+            if instr[0] == "LABEL":
+                continue
+            resolved = []
+            for arg in instr[1:]:
+                if isinstance(arg, str):
+                    if arg not in index:
+                        raise ValueError(f"Unresolved label: {arg}")
+                    resolved.append(index[arg])
+                else:
+                    resolved.append(arg)
+            out.append((instr[0], *resolved))
+        return out
+
+    # --- операторы ---
     def gen_stmt(self, stmt):
         if isinstance(stmt, Assignment):
             self.gen_assignment(stmt)
@@ -53,192 +137,167 @@ class CodeGenerator:
         elif isinstance(stmt, ForLoop):
             self.gen_for(stmt)
 
-    def gen_assignment(self, assign: Assignment):
-        target_addr = self.resolve_addr(assign.target)
-        self.gen_expr(assign.expr)
-        self.emit(("STORE", target_addr))
-
-    def resolve_addr(self, var: Variable) -> int:
-        base = self.alloc_var(var.name)
-        if var.index is None:
-            return base
-        # Индексированный доступ: arr[i]
-        if isinstance(var.index, Literal):
-            return base + var.index.value
-        raise NotImplementedError("Dynamic array indexing not yet supported")
-
-    def gen_expr(self, expr):
-        """Генерирует код, оставляющий результат выражения в ACC."""
-        if isinstance(expr, Literal):
-            self._load_literal(expr.value)
-        elif isinstance(expr, Variable):
-            addr = self.resolve_addr(expr)
-            self.emit(("LOAD", addr))
-        elif isinstance(expr, BinaryOp):
-            self.gen_binary_op(expr)
-
-    def _load_literal(self, value: int):
-        """Загрузка константы в ACC (ограничение трита: -1, 0, +1)."""
-        if value == 0:
-            self.emit(("LOAD_CONST_ZERO",))
-        elif value > 0:
-            self.emit(("LOAD_CONST_ONE",))
+    def gen_assignment(self, assign):
+        target = assign.target
+        if self.is_dynamic(target):
+            # arr[i] := expr (trit)
+            self.gen_expr_trit(assign.expr)
+            self.emit(("STORE", self.trit_tmp()))
+            self.load_addr_slot(target)
+            self.emit(("LOAD", self.trit_tmp()))
+            self.emit(("STOREI", self.addr_slot()))
+            return
+        base, kind = self.resolve_var(target)
+        if kind == 'word':
+            self.gen_expr_word(assign.expr, self.tmp_word())
+            self.emit(("LOADW_CONST", base, 0))
+            self.emit(("ADDW", base, self.tmp_word()))
         else:
-            self.emit(("LOAD_CONST_NEG",))
+            self.gen_expr_trit(assign.expr)
+            self.emit(("STORE", base))
 
-    def gen_binary_op(self, op: BinaryOp):
-        if op.op in ('+', '-'):
-            # Левый операнд → temp
-            self.gen_expr(op.left)
-            self.emit(("STORE", self.temp_addr))
-            # Правый операнд → ACC
-            self.gen_expr(op.right)
-            # Сложить/вычесть из temp
-            if op.op == '+':
-                self.emit(("ADD", self.temp_addr))
-            else:
-                self.emit(("SUB", self.temp_addr))
-        elif op.op in ('<', '>', '==', '!=', '<=', '>='):
-            # Сравнение устанавливает FLAG
-            self.gen_expr(op.left)
-            # Сохраняем левый во временную ячейку
-            self.emit(("STORE", self.temp_addr))
-            self.gen_expr(op.right)
-            # Теперь ACC = правый, сравниваем temp < acc
-            # CMP работает как: flag = sign(acc - mem[addr])
-            # Нам нужно sign(left - right), поэтому инвертируем порядок
-            self.emit(("LOAD", self.temp_addr))
-            self.emit(("CMP", self._resolve_right_from_acc()))
-            # Преобразование операторов сравнения в переходы
-            self._emit_comparison_result(op.op)
-
-    def _resolve_right_from_acc(self) -> int:
-        """Хак: возвращаем специальный адрес-маркер для правого операнда."""
-        # В MVP-версии используем temp_addr+1 как вторую временную ячейку
-        return self.temp_addr + 1
-
-    def _emit_comparison_result(self, cmp_op: str):
-        """После CMP флаг установлен; преобразуем в булев результат в ACC."""
-        # Для MVP: результат сравнения кладём в temp_addr+2 как трит (-1/0/+1)
-        result_addr = self.temp_addr + 2
-        
-        if cmp_op == '==':
-            # flag == 0 → true (+1), иначе false (-1)
-            self.emit(("JZ", f"_eq_true_{self.label_counter}"))
-            self._load_literal(-1)
-            self.emit(("STORE", result_addr))
-            self.emit(("JUMP", f"_eq_end_{self.label_counter}"))
-            self.emit((f"_eq_true_{self.label_counter}",))
-            self._load_literal(1)
-            self.emit(("STORE", result_addr))
-            self.emit((f"_eq_end_{self.label_counter}",))
-            self.label_counter += 1
-        elif cmp_op == '!=':
-            self.emit(("JZ", f"_ne_false_{self.label_counter}"))
-            self._load_literal(1)
-            self.emit(("STORE", result_addr))
-            self.emit(("JUMP", f"_ne_end_{self.label_counter}"))
-            self.emit((f"_ne_false_{self.label_counter}",))
-            self._load_literal(-1)
-            self.emit(("STORE", result_addr))
-            self.emit((f"_ne_end_{self.label_counter}",))
-            self.label_counter += 1
-        elif cmp_op == '>':
-            # flag > 0 → true
-            self.emit(("JPOS", f"_gt_true_{self.label_counter}"))
-            self._load_literal(-1)
-            self.emit(("STORE", result_addr))
-            self.emit(("JUMP", f"_gt_end_{self.label_counter}"))
-            self.emit((f"_gt_true_{self.label_counter}",))
-            self._load_literal(1)
-            self.emit(("STORE", result_addr))
-            self.emit((f"_gt_end_{self.label_counter}",))
-            self.label_counter += 1
-        elif cmp_op == '<':
-            # flag < 0 → true
-            self.emit(("JNEG", f"_lt_true_{self.label_counter}"))
-            self._load_literal(-1)
-            self.emit(("STORE", result_addr))
-            self.emit(("JUMP", f"_lt_end_{self.label_counter}"))
-            self.emit((f"_lt_true_{self.label_counter}",))
-            self._load_literal(1)
-            self.emit(("STORE", result_addr))
-            self.emit((f"_lt_end_{self.label_counter}",))
-            self.label_counter += 1
-        else:
-            raise NotImplementedError(f"Comparison '{cmp_op}' not yet supported")
-
-        # Загружаем результат сравнения в ACC
-        self.emit(("LOAD", result_addr))
-
-    def gen_if(self, stmt: IfStatement):
-        skip_label = self.new_label()
-        end_label = self.new_label()
-
-        # Генерация условия (результат в ACC как трит)
-        self.gen_expr(stmt.condition)
-        # Если ACC == 0 (false), прыгаем к else/end
-        # Но у нас триты: -1=false, +1=true, 0=unknown
-        # Используем JZ как "если ноль или отрицательно"
-        self.emit(("STORE", self.temp_addr + 3))  # сохраняем условие
-        self.emit(("LOAD", self.temp_addr + 3))
-        self.emit(("JZ", skip_label))
-        self.emit(("JNEG", skip_label))  # -1 тоже считаем false
-
-        # Then-блок
+    def gen_if(self, stmt):
+        self.gen_condition(stmt.condition)
+        skip = self.new_label()
+        end = self.new_label()
+        op = stmt.condition.op
+        if op == '==':
+            self.emit(("JNZ", skip))
+        elif op == '!=':
+            self.emit(("JZ", skip))
+        elif op == '<':
+            self.emit(("JZ", skip))
+            self.emit(("JPOS", skip))
+        elif op == '>':
+            self.emit(("JZ", skip))
+            self.emit(("JNEG", skip))
+        elif op == '<=':
+            self.emit(("JPOS", skip))
+        elif op == '>=':
+            self.emit(("JNEG", skip))
         for s in stmt.then_block:
             self.gen_stmt(s)
-        self.emit(("JUMP", end_label))
+        if stmt.else_block:
+            self.emit(("JUMP", end))
+            self.emit(("LABEL", skip))
+            for s in stmt.else_block:
+                self.gen_stmt(s)
+            self.emit(("LABEL", end))
+        else:
+            self.emit(("LABEL", skip))
 
-        # Else-блок
-        self.emit((skip_label,))
-        for s in stmt.else_block:
-            self.gen_stmt(s)
+    def gen_for(self, stmt):
+        i_slot = self.alloc_word(stmt.var_name)
+        end_slot = self.next_addr
+        self.next_addr += WORD_SIZE
+        start = self.new_label()
+        end = self.new_label()
 
-        self.emit((end_label,))
-
-    def gen_for(self, stmt: ForLoop):
-        loop_start = self.new_label()
-        loop_cond = self.new_label()
-        loop_body = self.new_label()
-        loop_inc = self.new_label()
-        loop_end = self.new_label()
-
-        # Инициализация счётчика
-        counter_addr = self.alloc_var(stmt.var_name)
-        self._load_literal(stmt.start)
-        self.emit(("STORE", counter_addr))
-
-        # Метка начала цикла
-        self.emit((loop_start,))
-
-        # Проверка условия i <= end
-        # Упрощённо: если i == end+1, выходим
-        self.emit(("LOAD", counter_addr))
-        self._load_literal(stmt.end)
-        self.emit(("CMP", self.temp_addr + 1))  # temp+1 хранит end
-        self.emit(("JPOS", loop_end))  # i > end → выход
-
-        # Тело цикла
-        self.emit((loop_body,))
+        self.emit(("LOADW_CONST", i_slot, stmt.start))
+        self.emit(("LOADW_CONST", end_slot, stmt.end))
+        self.emit(("LABEL", start))
+        self.emit(("CMPW", i_slot, end_slot))
+        self.emit(("JPOS", end))
         for s in stmt.body:
             self.gen_stmt(s)
+        self.emit(("ADDW", i_slot, self.one_slot()))
+        self.emit(("JUMP", start))
+        self.emit(("LABEL", end))
 
-        # Инкремент счётчика
-        self.emit((loop_inc,))
-        self.emit(("LOAD", counter_addr))
-        self._load_literal(1)
-        self.emit(("ADD", counter_addr))
-        self.emit(("STORE", counter_addr))
+    # --- условия ---
+    def gen_condition(self, expr):
+        if not isinstance(expr, BinaryOp) or expr.op not in COMPARE_OPS:
+            raise NotImplementedError("Only comparisons supported in conditions")
+        self.gen_expr_word(expr.left, self.tmp_word())
+        self.gen_expr_word(expr.right, self.tmp_word2())
+        self.emit(("CMPW", self.tmp_word(), self.tmp_word2()))
 
-        # Переход к началу цикла
-        self.emit(("JUMP", loop_start))
+    # --- выражения ---
+    def is_dynamic(self, var):
+        return var.index is not None and not isinstance(var.index, Literal)
 
-        # Метка конца цикла
-        self.emit((loop_end,))
+    def resolve_var(self, var):
+        if var.index is None:
+            if var.name in self.var_map:
+                return self.var_map[var.name], self.var_kind[var.name]
+            return self.alloc_trit(var.name), 'trit'
+        key = f"{var.name}[{var.index.value}]"
+        if key in self.var_map:
+            return self.var_map[key], 'trit'
+        return self.alloc_trit(key), 'trit'
+
+    def load_addr_slot(self, var):
+        """addr_slot = base(arr) + index (word)."""
+        base = self.var_map.get(f"{var.name}[0]")
+        if base is None:
+            base = self.alloc_trit(f"{var.name}[0]")
+        self.emit(("LOADW_CONST", self.addr_slot(), base))
+        self.gen_expr_word(var.index, self.tmp_word2())
+        self.emit(("ADDW", self.addr_slot(), self.tmp_word2()))
+
+    def gen_expr_word(self, expr, slot):
+        """Вычислить выражение, результат — слово в slot."""
+        if isinstance(expr, Literal):
+            self.emit(("LOADW_CONST", slot, expr.value))
+        elif isinstance(expr, Variable):
+            if self.is_dynamic(expr):
+                self.load_addr_slot(expr)
+                self.emit(("LOADI", self.addr_slot()))
+                self.emit(("STORE", self.trit_tmp()))
+                self.emit(("SEXTW", slot, self.trit_tmp()))
+            else:
+                base, kind = self.resolve_var(expr)
+                if kind == 'word':
+                    self.emit(("LOADW_CONST", slot, 0))
+                    self.emit(("ADDW", slot, base))
+                else:
+                    self.emit(("SEXTW", slot, base))
+        elif isinstance(expr, BinaryOp):
+            if expr.op == '+':
+                self.gen_expr_word(expr.left, slot)
+                self.gen_expr_word(expr.right, self.tmp_word2())
+                self.emit(("ADDW", slot, self.tmp_word2()))
+            else:
+                raise NotImplementedError(f"Word op '{expr.op}' not supported")
+        else:
+            raise NotImplementedError(f"Cannot codegen {expr} in word context")
+
+    def gen_expr_trit(self, expr):
+        """Вычислить выражение, результат — трит в ACC."""
+        if isinstance(expr, Literal):
+            if expr.value == 0:
+                self.emit(("LOAD_CONST_ZERO",))
+            elif expr.value == 1:
+                self.emit(("LOAD_CONST_ONE",))
+            elif expr.value == -1:
+                self.emit(("LOAD_CONST_NEG",))
+            else:
+                raise NotImplementedError("Trit literal out of range [-1, 1]")
+        elif isinstance(expr, Variable):
+            if self.is_dynamic(expr):
+                self.load_addr_slot(expr)
+                self.emit(("LOADI", self.addr_slot()))
+            else:
+                base, kind = self.resolve_var(expr)
+                if kind == 'word':
+                    raise NotImplementedError("Word var in trit context")
+                self.emit(("LOAD", base))
+        elif isinstance(expr, BinaryOp):
+            if expr.op in ('+', '-'):
+                self.gen_expr_trit(expr.left)
+                self.emit(("STORE", self.trit_tmp()))
+                self.gen_expr_trit(expr.right)
+                if expr.op == '+':
+                    self.emit(("ADD", self.trit_tmp()))
+                else:
+                    self.emit(("SUB", self.trit_tmp()))
+            else:
+                raise NotImplementedError("Comparison in trit context")
+        else:
+            raise NotImplementedError(f"Cannot codegen {expr} in trit context")
 
 
-def compile_to_asm(source: str) -> tuple[list, dict]:
+def compile_to_asm(source: str):
     from .parser import parse
     ast = parse(source)
     cg = CodeGenerator()
