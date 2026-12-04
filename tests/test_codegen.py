@@ -58,3 +58,55 @@ class TestCodegen(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestComparisons(unittest.TestCase):
+    """Все шесть операторов сравнения в условиях if."""
+
+    def _run_cond(self, op, x=3, y=5):
+        src = f"""
+        var x : word = {x};
+        var y : word = {y};
+        var r : word = 0;
+        if (x {op} y) {{
+            r := 1;
+        }}
+        """
+        mem, cpu, vm = run_program(src)
+        return mem.read_int(vm['r'], 4)
+
+    def test_lt_true(self):
+        self.assertEqual(self._run_cond('<'), 1)
+
+    def test_lt_false(self):
+        self.assertEqual(self._run_cond('<', 5, 3), 0)
+
+    def test_gt_true(self):
+        self.assertEqual(self._run_cond('>', 5, 3), 1)
+
+    def test_gt_false(self):
+        self.assertEqual(self._run_cond('>', 3, 5), 0)
+
+    def test_eq_true(self):
+        self.assertEqual(self._run_cond('==', 4, 4), 1)
+
+    def test_eq_false(self):
+        self.assertEqual(self._run_cond('==', 4, 5), 0)
+
+    def test_ne_true(self):
+        self.assertEqual(self._run_cond('!=', 4, 5), 1)
+
+    def test_ne_false(self):
+        self.assertEqual(self._run_cond('!=', 4, 4), 0)
+
+    def test_le_true(self):
+        self.assertEqual(self._run_cond('<=', 4, 4), 1)
+
+    def test_le_false(self):
+        self.assertEqual(self._run_cond('<=', 5, 4), 0)
+
+    def test_ge_true(self):
+        self.assertEqual(self._run_cond('>=', 4, 4), 1)
+
+    def test_ge_false(self):
+        self.assertEqual(self._run_cond('>=', 3, 4), 0)
