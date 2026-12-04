@@ -55,8 +55,14 @@ class Debugger:
         return result
 
     def run(self) -> None:
-        """Выполнять программу до HALT или брейкпоинта."""
+        """Выполнять программу до HALT или брейкпоинта.
+
+        Если выполнение уже стоит на брейкпоинте, сначала делаем
+        один шаг через него, чтобы следующая остановка была новой.
+        """
         self._core._running = True
+        if self._core.pc in self._breakpoints:
+            self.step()
         while self._core._running:
             if self._core.pc in self._breakpoints:
                 break

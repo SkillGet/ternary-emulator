@@ -74,6 +74,11 @@ class Core:
         """Буфер символов, записанных инструкцией OUT."""
         return self._output
 
+    @property
+    def memory(self):
+        """Публичный доступ к памяти (для отладчика)."""
+        return self._memory
+
     def load_program(self, program: list) -> None:
         """Загрузить программу.
 
