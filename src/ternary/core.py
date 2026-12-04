@@ -33,6 +33,8 @@ OP_CMP_TEMP = "CMP_TEMP"
 OP_LOAD_CONST_ZERO = "LOAD_CONST_ZERO"
 OP_LOAD_CONST_ONE = "LOAD_CONST_ONE"
 OP_LOAD_CONST_NEG = "LOAD_CONST_NEG"
+OP_LOADI = "LOADI"
+OP_STOREI = "STOREI"
 
 
 class Core:
@@ -140,6 +142,15 @@ class Core:
             pass
         elif op == OP_CMP_TEMP:
             pass
+        elif op == OP_LOADI:
+            slot_addr = instr[1]
+            # Читаем абсолютный адрес из слота как многобитное слово (3 трита = диапазон ±13)
+            abs_addr = self._memory.read_int(slot_addr, 4)
+            self._acc = self._memory.read(abs_addr)
+        elif op == OP_STOREI:
+            slot_addr = instr[1]
+            abs_addr = self._memory.read_int(slot_addr, 4)
+            self._memory.write(abs_addr, self._acc)
         elif op == OP_LOAD_CONST_ZERO:
             self._acc = Trit(0)
         elif op == OP_LOAD_CONST_ONE:

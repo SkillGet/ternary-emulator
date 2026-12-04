@@ -5,7 +5,8 @@ from src.ternary.memory import Memory
 from src.ternary.core import (
     Core, OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
     OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ,
-    OP_JPOS, OP_JNEG, OP_NOP,
+    OP_JPOS, OP_JNEG, OP_NOP, OP_LOADI, OP_STOREI,
+    OP_LOAD_CONST_ZERO, OP_LOAD_CONST_ONE, OP_LOAD_CONST_NEG,
 )
 from src.ternary.assembler import assemble
 
@@ -226,3 +227,47 @@ class TestConditionalJumps(unittest.TestCase):
         self.cpu.load_program(prog)
         self.cpu.run()
         self.assertEqual(self.cpu.acc, Trit(-1))  # загружено из индекса 2
+
+
+class TestIndirectAccess(unittest.TestCase):
+    """Тесты инструкций LOADI и STOREI."""
+
+    def setUp(self):
+        self.mem = Memory(30)
+        self.cpu = Core(self.mem)
+
+    def test_loadi_reads_from_computed_address(self):
+        # Слот 25 хранит абсолютный адрес 10 (в 3 тритах)
+        self.mem.write_int(25, 10, 4)
+        # В mem[10] лежит значение +1
+        self.mem.write(10, Trit(1))
+        prog = [(OP_LOADI, 25), (OP_HALT,)]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(1))
+
+    def test_storei_writes_to_computed_address(self):
+        # Слот 25 хранит абсолютный адрес 12
+        self.mem.write_int(25, 12, 4)
+        # Грузим +1 в ACC и сохраняем по адресу из слота
+        prog = [
+            (OP_LOAD_CONST_ONE,),
+            (OP_STOREI, 25),
+            (OP_HALT,),
+        ]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.mem.read(12), Trit(1))
+
+    def test_indirect_then_direct_roundtrip(self):
+        """Полный цикл indirect access: слот адреса → LOADI."""
+        # arr база = 20, индекс i = 2 → адрес = 22
+        self.mem.write(22, Trit(-1))   # arr[2] = -1
+        self.mem.write_int(3, 22, 4)   # слот адреса 3 содержит 22
+        prog = [(OP_LOADI, 3), (OP_HALT,)]
+        self.cpu.load_program(prog)
+        self.cpu.run()
+        self.assertEqual(self.cpu.acc, Trit(-1))
+
+if __name__ == "__main__":
+    unittest.main()
