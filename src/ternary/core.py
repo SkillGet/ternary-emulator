@@ -39,6 +39,10 @@ OP_LOADW_CONST = "LOADW_CONST"
 OP_ADDW = "ADDW"
 OP_CMPW = "CMPW"
 OP_SEXTW = "SEXTW"
+OP_MIN = "MIN"
+OP_MAX = "MAX"
+OP_CONS = "CONS"
+OP_OUT = "OUT"
 
 
 class Core:
@@ -51,6 +55,7 @@ class Core:
         self._flag = Trit(0)
         self._running = False
         self._program = []
+        self._output = []
 
     @property
     def pc(self) -> int:
@@ -64,6 +69,11 @@ class Core:
     def flag(self) -> Trit:
         return self._flag
 
+    @property
+    def output(self) -> list:
+        """Буфер символов, записанных инструкцией OUT."""
+        return self._output
+
     def load_program(self, program: list) -> None:
         """Загрузить программу.
 
@@ -75,6 +85,7 @@ class Core:
             ("JPOS", addr) / ("JNEG", addr)
         """
         self._program = list(program)
+        self._output = []
         self._pc = 0
         self._acc = Trit(0)
         self._flag = Trit(0)
@@ -173,6 +184,19 @@ class Core:
         elif op == OP_SEXTW:
             dst, src = instr[1], instr[2]
             self._memory.write_int(dst, self._memory.read(src).value, 4)
+        elif op == OP_MIN:
+            m = self._memory.read(instr[1])
+            self._acc = Trit(min(self._acc.value, m.value))
+        elif op == OP_MAX:
+            m = self._memory.read(instr[1])
+            self._acc = Trit(max(self._acc.value, m.value))
+        elif op == OP_CONS:
+            m = self._memory.read(instr[1])
+            a = self._acc.value
+            b = m.value
+            self._acc = Trit(a if a == b else 0)
+        elif op == OP_OUT:
+            self._output.append(self._acc.symbol())
         elif op == OP_LOAD_CONST_ZERO:
             self._acc = Trit(0)
         elif op == OP_LOAD_CONST_ONE:
