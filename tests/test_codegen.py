@@ -110,3 +110,17 @@ class TestComparisons(unittest.TestCase):
 
     def test_ge_false(self):
         self.assertEqual(self._run_cond('>=', 3, 4), 0)
+
+    def test_fibonacci(self):
+        src = """
+        var a : word = 0;
+        var b : word = 1;
+        var t : word = 0;
+        for i := 2 to 9 do {
+            t := a + b;
+            a := b;
+            b := t;
+        }
+        """
+        mem, cpu, vm = run_program(src)
+        self.assertEqual(mem.read_int(vm['b'], 4), 34)
