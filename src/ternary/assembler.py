@@ -1,10 +1,8 @@
 """Простейший троичный ассемблер с поддержкой меток.
 
-Преобразует текстовую программу в список инструкций для Core.
-
 Формат входных данных (по одной инструкции на строку):
-    LABEL:              # метка (строка, заканчивающаяся ':')
-    LOAD <addr>         # адрес может быть числом или меткой
+    LABEL:                  # метка
+    LOAD <addr>             # addr: число или метка
     STORE <addr>
     ADD <addr>
     SUB <addr>
@@ -12,21 +10,29 @@
     JUMP <addr>
     JZ <addr>
     JNZ <addr>
+    JPOS <addr>
+    JNEG <addr>
+    LOADI <slot>
+    STOREI <slot>
+    LOADW_CONST <slot> <N>  # два аргумента
+    ADDW <dst> <src>
+    CMPW <a> <b>
+    SEXTW <dst> <trit_addr>
     NOP
     HALT
 
-Комментарии начинаются с '#'. Пустые строки игнорируются.
+Аргументы разделяются пробелами или запятыми. Комментарии начинаются с '#'.
 """
 
 from .core import (
-    OP_LOAD_CONST_ZERO, OP_LOAD_CONST_ONE, OP_LOAD_CONST_NEG,
-    OP_LOAD_CONST, OP_ADD_TEMP, OP_SUB_TEMP, OP_CMP_TEMP,
-    OP_JPOS, OP_JNEG,
     OP_HALT, OP_LOAD, OP_STORE, OP_ADD,
-    OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ, OP_NOP,
+    OP_SUB, OP_CMP, OP_JUMP, OP_JZ, OP_JNZ,
+    OP_JPOS, OP_JNEG, OP_NOP,
+    OP_LOAD_CONST_ZERO, OP_LOAD_CONST_ONE, OP_LOAD_CONST_NEG,
+    OP_LOADI, OP_STOREI,
+    OP_LOADW_CONST, OP_ADDW, OP_CMPW, OP_SEXTW,
 )
 
-# Маппинг мнемоник на коды операций
 MNEMONICS = {
     "LOAD": OP_LOAD,
     "STORE": OP_STORE,
@@ -36,46 +42,35 @@ MNEMONICS = {
     "JUMP": OP_JUMP,
     "JZ": OP_JZ,
     "JNZ": OP_JNZ,
-    "NOP": OP_NOP,
     "JPOS": OP_JPOS,
     "JNEG": OP_JNEG,
+    "NOP": OP_NOP,
     "HALT": OP_HALT,
-    "LOAD_CONST": OP_LOAD_CONST,
-    "ADD_TEMP": OP_ADD_TEMP,
-    "SUB_TEMP": OP_SUB_TEMP,
-    "CMP_TEMP": OP_CMP_TEMP,
     "LOAD_CONST_ZERO": OP_LOAD_CONST_ZERO,
     "LOAD_CONST_ONE": OP_LOAD_CONST_ONE,
     "LOAD_CONST_NEG": OP_LOAD_CONST_NEG,
+    "LOADI": OP_LOADI,
+    "STOREI": OP_STOREI,
+    "LOADW_CONST": OP_LOADW_CONST,
+    "ADDW": OP_ADDW,
+    "CMPW": OP_CMPW,
+    "SEXTW": OP_SEXTW,
 }
 
-# Операции без аргумента
 NO_ARG_OPS = {OP_HALT, OP_NOP}
+TWO_ARG_OPS = {OP_LOADW_CONST, OP_ADDW, OP_CMPW, OP_SEXTW}
 
 
 def assemble(source: str) -> list:
-    """Собрать программу из текста (двухпроходный ассемблер).
-
-    Args:
-        source: многострочный текст программы
-
-    Returns:
-        Список инструкций в формате Core: [(OP_LOAD, addr), ...]
-
-    Raises:
-        ValueError: при неизвестной мнемонике, некорректном аргументе
-                    или неразрешённой метке
-    """
-    # === Первый проход: собираем метки и индексы инструкций ===
-    labels = {}          # имя метки -> индекс инструкции
-    instructions = []    # [(op, raw_arg, line_no), ...]
+    """Собрать программу из текста (двухпроходный ассемблер)."""
+    labels = {}
+    instructions = []  # (op, [raw_args], line_no)
 
     for line_no, raw_line in enumerate(source.splitlines(), start=1):
         line = raw_line.split("#")[0].strip()
         if not line:
             continue
 
-        # Строка-метка: "LABEL:"
         if line.endswith(":"):
             label_name = line[:-1].strip().upper()
             if label_name in labels:
@@ -83,45 +78,41 @@ def assemble(source: str) -> list:
             labels[label_name] = len(instructions)
             continue
 
-        parts = line.split()
+        parts = line.replace(",", " ").split()
         mnemonic = parts[0].upper()
 
         if mnemonic not in MNEMONICS:
-            raise ValueError(
-                f"Line {line_no}: unknown mnemonic '{parts[0]}'"
-            )
+            raise ValueError(f"Line {line_no}: unknown mnemonic '{parts[0]}'")
 
         op = MNEMONICS[mnemonic]
+        raw_args = parts[1:]
 
         if op in NO_ARG_OPS:
-            instructions.append((op, None, line_no))
+            if raw_args:
+                raise ValueError(f"Line {line_no}: '{mnemonic}' takes no arguments")
+        elif op in TWO_ARG_OPS:
+            if len(raw_args) != 2:
+                raise ValueError(f"Line {line_no}: '{mnemonic}' requires two arguments")
         else:
-            if len(parts) < 2:
-                raise ValueError(
-                    f"Line {line_no}: '{mnemonic}' requires an address"
-                )
-            instructions.append((op, parts[1], line_no))
+            if len(raw_args) != 1:
+                raise ValueError(f"Line {line_no}: '{mnemonic}' requires an address")
 
-    # === Второй проход: резолвим адреса (числа и метки) ===
+        instructions.append((op, raw_args, line_no))
+
     program = []
-    for op, raw_arg, line_no in instructions:
-        if raw_arg is None:
-            program.append((op,))
-            continue
-
-        # Пробуем как метку сначала
-        label_key = raw_arg.upper()
-        if label_key in labels:
-            program.append((op, labels[label_key]))
-            continue
-
-        # Иначе как число
-        try:
-            addr = int(raw_arg)
-        except ValueError:
-            raise ValueError(
-                f"Line {line_no}: unresolved label or invalid address '{raw_arg}'"
-            )
-        program.append((op, addr))
+    for op, raw_args, line_no in instructions:
+        resolved = []
+        for raw in raw_args:
+            key = raw.upper()
+            if key in labels:
+                resolved.append(labels[key])
+                continue
+            try:
+                resolved.append(int(raw))
+            except ValueError:
+                raise ValueError(
+                    f"Line {line_no}: unresolved label or invalid address '{raw}'"
+                )
+        program.append((op, *resolved))
 
     return program

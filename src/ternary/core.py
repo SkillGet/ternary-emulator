@@ -35,6 +35,10 @@ OP_LOAD_CONST_ONE = "LOAD_CONST_ONE"
 OP_LOAD_CONST_NEG = "LOAD_CONST_NEG"
 OP_LOADI = "LOADI"
 OP_STOREI = "STOREI"
+OP_LOADW_CONST = "LOADW_CONST"
+OP_ADDW = "ADDW"
+OP_CMPW = "CMPW"
+OP_SEXTW = "SEXTW"
 
 
 class Core:
@@ -151,6 +155,24 @@ class Core:
             slot_addr = instr[1]
             abs_addr = self._memory.read_int(slot_addr, 4)
             self._memory.write(abs_addr, self._acc)
+        elif op == OP_LOADW_CONST:
+            slot, value = instr[1], instr[2]
+            if not -40 <= value <= 40:
+                raise ValueError(f"Word constant out of range [-40, 40]: {value}")
+            self._memory.write_int(slot, value, 4)
+        elif op == OP_ADDW:
+            dst, src = instr[1], instr[2]
+            a = self._memory.read_int(dst, 4)
+            b = self._memory.read_int(src, 4)
+            self._memory.write_int(dst, a + b, 4)
+        elif op == OP_CMPW:
+            a = self._memory.read_int(instr[1], 4)
+            b = self._memory.read_int(instr[2], 4)
+            diff = a - b
+            self._flag = Trit(-1 if diff < 0 else (1 if diff > 0 else 0))
+        elif op == OP_SEXTW:
+            dst, src = instr[1], instr[2]
+            self._memory.write_int(dst, self._memory.read(src).value, 4)
         elif op == OP_LOAD_CONST_ZERO:
             self._acc = Trit(0)
         elif op == OP_LOAD_CONST_ONE:
