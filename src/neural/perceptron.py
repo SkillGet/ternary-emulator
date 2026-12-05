@@ -238,3 +238,69 @@ def run_cube_on_emulator(hidden_weights, output_weight):
         results.append(((x, y, z), expected_label, y_emu))
     
     return results
+
+
+def run_cube_on_emulator(hidden_weights, output_weight):
+    """Выполнить все 8 примеров куба через ядро эмулятора.
+    
+    Гибридная схема:
+    - Скрытый слой (6 нейронов) считается НАСТОЯЩИМИ DOT_PROD;
+    - Выходной слой запускается отдельной программой с h1..h6 как словами.
+    """
+    dataset = cube3d_dataset()
+    results = []
+    n_h = len(hidden_weights)
+    
+    for (x, y, z), expected_label in dataset:
+        # --- Фаза 1: скрытый слой ---
+        mem = Memory(60)
+        cpu = Core(mem)
+        mem.write_int(0, 1, 4)    # bias
+        mem.write_int(4, x, 4)
+        mem.write_int(8, y, 4)
+        mem.write_int(12, z, 4)
+        
+        # Веса скрытого слоя: каждый нейрон занимает 4 трита
+        # Размещаем веса в адресах >= 20 (вне словесной зоны)
+        for ni, w in enumerate(hidden_weights):
+            base = 20 + ni * 4
+            for i, wt in enumerate(w):
+                mem.write(base + i, Trit(wt))
+        
+        prog_hidden = []
+        for ni in range(n_h):
+            base = 20 + ni * 4
+            store_addr = 50 + ni   # ячейки хранения h_i
+            prog_hidden.append(("DOT_PROD", base, 0, 4))
+            prog_hidden.append(("STORE", store_addr))
+        prog_hidden.append(("HALT",))
+        
+        cpu.load_program(prog_hidden)
+        cpu.run()
+        
+        h_values = [mem.read(50 + ni).value for ni in range(n_h)]
+        
+        # --- Фаза 2: выходной слой ---
+        mem2 = Memory(60)
+        cpu2 = Core(mem2)
+        mem2.write_int(0, 1, 4)          # bias
+        for hi, hv in enumerate(h_values):
+            mem2.write_int(4 + hi * 4, hv, 4)
+        
+        # Веса выходного слоя в адресах >= 40
+        out_base = 40
+        for i, ow in enumerate(output_weight):
+            mem2.write(out_base + i, Trit(ow))
+        
+        prog_out = [
+            ("DOT_PROD", out_base, 0, n_h + 1),
+            ("OUT",),
+            ("HALT",),
+        ]
+        cpu2.load_program(prog_out)
+        cpu2.run()
+        y_emu = cpu2.output[-1]
+        
+        results.append(((x, y, z), expected_label, y_emu))
+    
+    return results

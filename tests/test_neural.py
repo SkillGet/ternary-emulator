@@ -165,3 +165,27 @@ class TestGradientMethodsNegativeResults(unittest.TestCase):
         )
         _, _, final_hard = trainer.train_qat(data, epochs=500, verbose=False)
         self.assertLessEqual(final_hard, 0.75)
+
+
+class TestCubeEmulatorVerification(unittest.TestCase):
+    """Верификация решения куба на реальном эмуляторе через DOT_PROD."""
+
+    def test_run_cube_on_emulator_matches_model(self):
+        from src.neural.perceptron import (
+            cube3d_dataset, search_cube_solution, forward_3d, run_cube_on_emulator
+        )
+        sol = search_cube_solution()
+        self.assertIsNotNone(sol)
+        hidden = sol["hidden"]
+        output = sol["output"]
+        
+        data = cube3d_dataset()
+        sym = {1: "+", -1: "-", 0: "0"}
+        results = run_cube_on_emulator(hidden, output)
+        
+        for (x, y, z), expected, got in results:
+            model_pred = forward_3d(x, y, z, hidden, output)
+            self.assertEqual(sym[model_pred], got,
+                             f"model/emulator mismatch at ({x},{y},{z})")
+            self.assertEqual(expected, model_pred,
+                             f"model error at ({x},{y},{z})")
