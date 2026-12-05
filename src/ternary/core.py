@@ -43,6 +43,7 @@ OP_MIN = "MIN"
 OP_MAX = "MAX"
 OP_CONS = "CONS"
 OP_OUT = "OUT"
+OP_DOT_PROD = "DOT_PROD"
 
 
 class Core:
@@ -202,6 +203,17 @@ class Core:
             self._acc = Trit(a if a == b else 0)
         elif op == OP_OUT:
             self._output.append(self._acc.symbol())
+        elif op == OP_DOT_PROD:
+            # DOT_PROD w_addr, v_addr, n
+            # ACC = sign(sum(w[i] * v[i])) — троичный выход активации
+            w_addr, v_addr, n = instr[1], instr[2], instr[3]
+            total = 0
+            for i in range(n):
+                w = self._memory.read(w_addr + i).value   # трит {-1, 0, +1}
+                v = self._memory.read_int(v_addr + i * 4, 4)  # слово по 4 трита
+                total += w * v
+            # Активация sign(): результат всегда трит
+            self._acc = Trit(1 if total > 0 else (-1 if total < 0 else 0))
         elif op == OP_LOAD_CONST_ZERO:
             self._acc = Trit(0)
         elif op == OP_LOAD_CONST_ONE:
