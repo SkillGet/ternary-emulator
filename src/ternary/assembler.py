@@ -32,6 +32,7 @@ from .core import (
     OP_LOADI, OP_STOREI,
     OP_LOADW_CONST, OP_ADDW, OP_CMPW, OP_SEXTW,
     OP_MIN, OP_MAX, OP_CONS, OP_OUT,
+    OP_DOT_PROD,
 )
 
 MNEMONICS = {
@@ -60,10 +61,12 @@ MNEMONICS = {
     "MAX": OP_MAX,
     "CONS": OP_CONS,
     "OUT": OP_OUT,
+    "DOT_PROD": OP_DOT_PROD,
 }
 
 NO_ARG_OPS = {OP_HALT, OP_NOP, OP_OUT}
 TWO_ARG_OPS = {OP_LOADW_CONST, OP_ADDW, OP_CMPW, OP_SEXTW}
+THREE_ARG_OPS = {OP_DOT_PROD}
 
 
 def assemble(source: str) -> list:
@@ -98,6 +101,9 @@ def assemble(source: str) -> list:
         elif op in TWO_ARG_OPS:
             if len(raw_args) != 2:
                 raise ValueError(f"Line {line_no}: '{mnemonic}' requires two arguments")
+        elif op in THREE_ARG_OPS:
+            if len(raw_args) != 3:
+                raise ValueError(f"Line {line_no}: '{mnemonic}' requires three arguments")
         else:
             if len(raw_args) != 1:
                 raise ValueError(f"Line {line_no}: '{mnemonic}' requires an address")

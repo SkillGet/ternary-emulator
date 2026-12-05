@@ -1,0 +1,54 @@
+"""Тесты троичного перцептрона."""
+import unittest
+from src.neural.perceptron import (
+    dot, sign, neuron, xor_dataset, forward, search_weights, run_on_emulator
+)
+
+
+class TestPerceptronMath(unittest.TestCase):
+    def test_dot_basic(self):
+        self.assertEqual(dot((1, 0, -1), (5, 10, 3)), 2)
+
+    def test_sign_function(self):
+        self.assertEqual(sign(8), 1)
+        self.assertEqual(sign(-20), -1)
+        self.assertEqual(sign(0), 0)
+
+    def test_xor_dataset_shape(self):
+        data = xor_dataset()
+        self.assertEqual(len(data), 4)
+        ys = [y for _, y in data]
+        self.assertIn(1, ys)
+        self.assertIn(-1, ys)
+
+
+class TestWeightSearch(unittest.TestCase):
+    def test_search_returns_list(self):
+        sols = search_weights()
+        self.assertIsInstance(sols, list)
+        self.assertGreater(len(sols), 0, "Должно быть хотя бы одно решение XOR")
+
+    def test_solutions_verified_by_forward(self):
+        data = xor_dataset()
+        for w1, w2, w3 in search_weights(data)[:5]:
+            for (x1, x2), y in data:
+                self.assertEqual(forward(x1, x2, w1, w2, w3), y)
+
+
+class TestEmulatorInference(unittest.TestCase):
+    def test_run_on_emulator_matches_model(self):
+        """Главный научный результат: эмулятор повторяет модель на всех примерах."""
+        data = xor_dataset()
+        sols = search_weights(data)
+        if not sols:
+            self.skipTest("Нет решений для проверки")
+        w1, w2, w3 = sols[0]
+        results = run_on_emulator(w1, w2, w3, data)
+        sym = {1: "+", -1: "-", 0: "0"}
+        for (x1, x2), expected, got in results:
+            self.assertEqual(sym[expected], got,
+                             f"model/emulator mismatch at ({x1},{x2})")
+
+
+if __name__ == "__main__":
+    unittest.main()
