@@ -52,3 +52,29 @@ class TestEmulatorInference(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCompression(unittest.TestCase):
+    """Измерение размера моделей в разных представлениях."""
+
+    def test_xor_weight_count(self):
+        from src.neural.compression import count_weights, XOR_PERCEPTRON
+        # Слой 1: 3*2 + 2 = 8; Слой 2: 3*1 + 1 = 4; итого 12
+        self.assertEqual(count_weights(XOR_PERCEPTRON), 12)
+
+    def test_compression_ratio(self):
+        from src.neural.compression import xor_report
+        r = xor_report()
+        # fp16 = 12*16 = 192 бит; BitNet ≈ 12*log2(3) ≈ 19.02 бит
+        self.assertEqual(r["fp16_bits"], 192)
+        self.assertAlmostEqual(r["bitnet_bits"], 19.02, places=1)
+        # Соотношение ≈ 10x
+        self.assertGreater(r["compression_vs_fp16_x"], 9.5)
+        self.assertLess(r["compression_vs_fp16_x"], 10.5)
+
+    def test_mnist_like_scale(self):
+        from src.neural.compression import mnist_like_report
+        r = mnist_like_report()
+        self.assertGreater(r["n_weights"], 25000)
+        self.assertGreater(r["fp16_bytes"], 50000)
+        self.assertLess(r["bitnet_bytes"], 6000)
