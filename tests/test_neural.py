@@ -107,3 +107,27 @@ class TestCubeClassification(unittest.TestCase):
         # Архитектура (4,4) + (5,1) = 4*4+4 + 5*1+1 = 25 весов
         layers = [(4, 4), (5, 1)]
         self.assertEqual(count_weights(layers), 26)
+
+
+class TestCubeEmulatorVerification(unittest.TestCase):
+    """Верификация решения куба на реальном эмуляторе через DOT_PROD."""
+
+    def test_run_cube_on_emulator_matches_model(self):
+        from src.neural.perceptron import (
+            cube3d_dataset, search_cube_solution, forward_3d, run_cube_on_emulator
+        )
+        sol = search_cube_solution()
+        self.assertIsNotNone(sol)
+        hidden = sol["hidden"]
+        output = sol["output"]
+        
+        data = cube3d_dataset()
+        sym = {1: "+", -1: "-", 0: "0"}
+        results = run_cube_on_emulator(hidden, output)
+        
+        for (x, y, z), expected, got in results:
+            model_pred = forward_3d(x, y, z, hidden, output)
+            self.assertEqual(sym[model_pred], got,
+                             f"model/emulator mismatch at ({x},{y},{z})")
+            self.assertEqual(expected, model_pred,
+                             f"model error at ({x},{y},{z})")
