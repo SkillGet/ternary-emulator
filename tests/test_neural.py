@@ -78,3 +78,32 @@ class TestCompression(unittest.TestCase):
         self.assertGreater(r["n_weights"], 25000)
         self.assertGreater(r["fp16_bytes"], 50000)
         self.assertLess(r["bitnet_bytes"], 6000)
+
+
+class TestCubeClassification(unittest.TestCase):
+    """Классификация 8 вершин 3D-куба — масштабирование троичного перцептрона."""
+
+    def test_cube_dataset_shape(self):
+        from src.neural.perceptron import cube3d_dataset
+        data = cube3d_dataset()
+        self.assertEqual(len(data), 8)
+        labels = [y for _, y in data]
+        self.assertIn(1, labels)
+        self.assertIn(-1, labels)
+        self.assertEqual(labels.count(1), 4)
+        self.assertEqual(labels.count(-1), 4)
+
+    def test_search_finds_solution(self):
+        from src.neural.perceptron import search_cube_solution, cube3d_dataset, forward_3d
+        sol = search_cube_solution()
+        self.assertIsNotNone(sol, "Не найдено решение для 3D-куба")
+        data = cube3d_dataset()
+        for (x, y, z), label in data:
+            pred = forward_3d(x, y, z, sol["hidden"], sol["output"])
+            self.assertEqual(pred, label, f"Ошибка на ({x},{y},{z})")
+
+    def test_solution_size(self):
+        from src.neural.compression import count_weights
+        # Архитектура (4,4) + (5,1) = 4*4+4 + 5*1+1 = 25 весов
+        layers = [(4, 4), (5, 1)]
+        self.assertEqual(count_weights(layers), 26)

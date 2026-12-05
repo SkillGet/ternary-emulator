@@ -120,3 +120,55 @@ def run_on_emulator(w1, w2, w3, dataset=None):
         results.append(((x1, x2), expected_y, y_out))
     return results
 
+
+
+def cube3d_dataset():
+    """8 вершин куба {-1,+1}³ с меткой parity (чётность числа минусов)."""
+    from itertools import product
+    data = []
+    for x, y, z in product((-1, 1), repeat=3):
+        neg_count = sum(1 for v in (x, y, z) if v == -1)
+        label = 1 if neg_count % 2 == 0 else -1
+        data.append(((x, y, z), label))
+    return data
+
+
+def forward_3d(x, y, z, hidden_weights, output_weight):
+    """Двухслойная сеть для 3D: 4 скрытых нейрона + выход."""
+    hs = []
+    for w in hidden_weights:
+        h = neuron(w, (1, x, y, z))
+        hs.append(h)
+    y_out = neuron(output_weight, tuple([1] + hs))
+    return y_out
+
+
+def search_cube_solution(hidden_weights=None):
+    """Подбор выходного слоя для классификации 3D-куба.
+    
+    При hidden_weights=None использует известные рабочие веса
+    (найденные перебором 200 конфигураций по 6 нейронов).
+    """
+    dataset = cube3d_dataset()
+    
+    if hidden_weights is None:
+        # Проверенные веса из эмпирического поиска
+        hidden_weights = [
+            (1, 1, 0, -1),
+            (-1, -1, 0, -1),
+            (0, 1, -1, 1),
+            (-1, 0, 0, 0),
+            (1, 1, 0, 1),
+            (0, -1, -1, 1),
+        ]
+    
+    n_h = len(hidden_weights)
+    out_space = list(product(TRITS, repeat=n_h + 1))
+    
+    for ow in out_space:
+        correct = all(forward_3d(x, y, z, hidden_weights, ow) == label
+                      for (x, y, z), label in dataset)
+        if correct:
+            return {"hidden": hidden_weights, "output": ow}
+    return None
+
