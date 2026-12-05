@@ -189,3 +189,23 @@ class TestCubeEmulatorVerification(unittest.TestCase):
                              f"model/emulator mismatch at ({x},{y},{z})")
             self.assertEqual(expected, model_pred,
                              f"model error at ({x},{y},{z})")
+
+
+class TestBinaryImpossibility(unittest.TestCase):
+    """Научный finding: бинарные сети с {0,1} весами не решают XOR."""
+
+    def test_binary_cannot_solve_xor(self):
+        """Полный перебор всех 512 конфигураций даёт 0 решений."""
+        from src.neural.perceptron import search_binary_weights, binary_xor_dataset
+        data = binary_xor_dataset()
+        sols = search_binary_weights(data)
+        self.assertEqual(len(sols), 0,
+            "Unexpected solution found — revisit Minsky-Papert extension claim")
+
+    def test_ternary_solves_where_binary_fails(self):
+        """Троичная сеть находит решения там, где бинарная не может."""
+        from src.neural.perceptron import search_weights, xor_dataset
+        data = xor_dataset()
+        ternary_sols = search_weights(data)
+        self.assertGreater(len(ternary_sols), 0,
+            "Ternary should always find XOR solutions")

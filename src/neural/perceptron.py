@@ -349,3 +349,76 @@ def search_hypercube_solution(n_hidden=8, max_trials=100):
             if correct:
                 return {"hidden": hidden, "output": ow, "trial": trial}
     return None
+
+
+def binary_xor_dataset():
+    """XOR с кодировкой {0,1} вместо {-1,+1}."""
+    return [((0, 0), 0), ((0, 1), 1), ((1, 0), 1), ((1, 1), 0)]
+
+
+def binary_neuron(weights, inputs):
+    """Бинарный нейрон: step(sum(w*x))."""
+    dot = sum(w * x for w, x in zip(weights, inputs))
+    return 1 if dot > 0 else 0
+
+
+def search_binary_weights(dataset=None):
+    """Перебор всех бинарных весов для двухслойной XOR-сети (3,2)+(3,1)."""
+    from itertools import product
+    BITS = (0, 1)
+    
+    if dataset is None:
+        dataset = binary_xor_dataset()
+    
+    solutions = []
+    # Скрытый слой: 2 нейрона по 3 веса (bias+x1+x2)
+    for h1 in product(BITS, repeat=3):
+        for h2 in product(BITS, repeat=3):
+            hidden = (h1, h2)
+            # Выходной слой: 3 веса (bias+h1+h2)
+            for ow in product(BITS, repeat=3):
+                correct = True
+                for (x1, x2), y in dataset:
+                    biased = (1, x1, x2)
+                    hh1 = binary_neuron(h1, biased)
+                    hh2 = binary_neuron(h2, biased)
+                    out_biased = (1, hh1, hh2)
+                    pred = binary_neuron(ow, out_biased)
+                    if pred != y:
+                        correct = False
+                        break
+                if correct:
+                    solutions.append({"hidden": hidden, "output": ow})
+    return solutions
+
+
+def compare_architectures():
+    """Сравнение троичной и бинарной XOR-сетей."""
+    from math import log2
+    
+    # Троичная
+    ternary_sols = search_weights(xor_dataset())
+    ternary_weights = 12  # (3,2)+(3,1) = 6+6
+    ternary_bits = ternary_weights * log2(3)  # ~19.02 бит
+    
+    # Бинарная
+    binary_sols = search_binary_weights(binary_xor_dataset())
+    binary_weights = 12  # та же архитектура, но {0,1}
+    binary_bits = binary_weights * 1  # 12 бит
+    
+    return {
+        "ternary": {
+            "n_solutions": len(ternary_sols),
+            "weights": ternary_weights,
+            "bits": round(ternary_bits, 2),
+            "expressiveness": "can represent negative correlations natively",
+        },
+        "binary": {
+            "n_solutions": len(binary_sols),
+            "weights": binary_weights,
+            "bits": binary_bits,
+            "expressiveness": "requires explicit input inversion for negation",
+        },
+        "ratio_bits": round(ternary_bits / binary_bits, 2),
+        "ratio_solutions": round(len(ternary_sols) / max(len(binary_sols), 1), 2),
+    }
