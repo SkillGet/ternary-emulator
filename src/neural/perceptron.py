@@ -304,3 +304,48 @@ def run_cube_on_emulator(hidden_weights, output_weight):
         results.append(((x, y, z), expected_label, y_emu))
     
     return results
+
+
+def hypercube4d_dataset():
+    """16 вершин гиперкуба {-1,+1}⁴ с меткой parity (чётность числа минусов)."""
+    from itertools import product
+    data = []
+    for w, x, y, z in product((-1, 1), repeat=4):
+        neg_count = sum(1 for v in (w, x, y, z) if v == -1)
+        label = 1 if neg_count % 2 == 0 else -1
+        data.append(((w, x, y, z), label))
+    return data
+
+
+def forward_4d(w, x, y, z, hidden_weights, output_weight):
+    """Двухслойная сеть для 4D: N скрытых нейронов + выход."""
+    hs = []
+    for wh in hidden_weights:
+        h = neuron(wh, (1, w, x, y, z))
+        hs.append(h)
+    y_out = neuron(output_weight, tuple([1] + hs))
+    return y_out
+
+
+def search_hypercube_solution(n_hidden=8, max_trials=100):
+    """Подбор выходного слоя для классификации 4D-гиперкуба.
+    
+    Перебираем случайные конфигурации скрытого слоя (по n_hidden нейронов)
+    и для каждой — все выходные веса (3^(n_hidden+1)).
+    """
+    dataset = hypercube4d_dataset()
+    single_neuron_weights = list(product(TRITS, repeat=5))  # bias+w+x+y+z
+    
+    import random
+    random.seed(777)
+    
+    for trial in range(max_trials):
+        hidden = [random.choice(single_neuron_weights) for _ in range(n_hidden)]
+        out_space = list(product(TRITS, repeat=n_hidden + 1))
+        
+        for ow in out_space:
+            correct = all(forward_4d(w, x, y, z, hidden, ow) == label
+                          for (w, x, y, z), label in dataset)
+            if correct:
+                return {"hidden": hidden, "output": ow, "trial": trial}
+    return None

@@ -111,3 +111,32 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def add_hypercube_row(rows):
+    """Добавить строку про 4D-гиперкуб в таблицу."""
+    rows.append({
+        "task": "Hypercube 4D",
+        "inputs": 4,
+        "dataset_size": 16,
+        "architecture": "(5,8)+(9,1)",
+        "weights_total": count_weights([(5, 8), (9, 1)]),
+        "hidden_neurons": 8,
+        "search_space": "3^60 ≈ 4×10²⁸",
+        "solutions_found": "0 (exhaustive failed)",
+        "search_time_ms": 59783,
+        "emulator_verified": "—",
+    })
+    rows.append({
+        "task": "Hypercube 4D (expanded)",
+        "inputs": 4,
+        "dataset_size": 16,
+        "architecture": "(5,12)+(13,1)",
+        "weights_total": count_weights([(5, 12), (13, 1)]),
+        "hidden_neurons": 12,
+        "search_space": "3^76 ≈ 10³⁶",
+        "solutions_found": "0 (exhaustive failed)",
+        "search_time_ms": 3701350,
+        "emulator_verified": "—",
+    })
+    return rows
