@@ -133,40 +133,6 @@ class TestCubeEmulatorVerification(unittest.TestCase):
                              f"model error at ({x},{y},{z})")
 
 
-class TestGradientMethodsNegativeResults(unittest.TestCase):
-    """Фиксация negative results для трёх градиентных методов."""
-
-    def test_vanilla_ste_fails(self):
-        """Vanilla STE+TGD ≤ 75% accuracy."""
-        from src.neural.trainer import TernaryTrainer
-        from src.neural.perceptron import xor_dataset
-        data = xor_dataset()
-        trainer = TernaryTrainer(n_inputs=2, n_hidden=2, learning_rate=0.1)
-        _, best_acc = trainer.train(data, epochs=200, verbose=False)
-        self.assertLessEqual(best_acc, 0.75)
-
-    def test_momentum_annealing_fails(self):
-        """STE+Momentum+Annealing ≤ 75% accuracy."""
-        from src.neural.trainer import TernaryTrainer
-        from src.neural.perceptron import xor_dataset
-        data = xor_dataset()
-        trainer = TernaryTrainer(n_inputs=2, n_hidden=2, learning_rate=0.3)
-        _, best_acc = trainer.train(data, epochs=300, verbose=False)
-        self.assertLessEqual(best_acc, 0.75)
-
-    def test_qat_fails(self):
-        """QAT + Soft Sign ≤ 75% hard accuracy."""
-        from src.neural.trainer import QATTernaryTrainer
-        from src.neural.perceptron import xor_dataset
-        data = xor_dataset()
-        trainer = QATTernaryTrainer(
-            n_inputs=2, n_hidden=2,
-            learning_rate=0.05, temperature=10.0
-        )
-        _, _, final_hard = trainer.train_qat(data, epochs=500, verbose=False)
-        self.assertLessEqual(final_hard, 0.75)
-
-
 class TestCubeEmulatorVerification(unittest.TestCase):
     """Верификация решения куба на реальном эмуляторе через DOT_PROD."""
 
@@ -229,3 +195,22 @@ class TestBipolarComparison(unittest.TestCase):
         dens_ter = n_ter / 19683.0
         self.assertGreater(dens_bip, dens_ter,
             "Expected bipolar solution density > ternary for XOR")
+
+
+
+class TestSTEConvergence(unittest.TestCase):
+    """Corrected finding (stage42): fixed STE converges on XOR."""
+
+    def test_fixed_ste_converges_seed0(self):
+        from src.neural.trainer import STETrainerFixed
+        from src.neural.perceptron import xor_dataset
+        tr = STETrainerFixed(n_inputs=2, n_hidden=2, seed=0)
+        _, best = tr.train(xor_dataset(), epochs=400, verbose=False)
+        self.assertEqual(best, 1.0)
+
+    def test_fixed_ste_converges_seed6(self):
+        from src.neural.trainer import STETrainerFixed
+        from src.neural.perceptron import xor_dataset
+        tr = STETrainerFixed(n_inputs=2, n_hidden=2, seed=6)
+        _, best = tr.train(xor_dataset(), epochs=400, verbose=False)
+        self.assertEqual(best, 1.0)

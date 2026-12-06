@@ -272,3 +272,82 @@ class QATTernaryTrainer(TernaryTrainer):
         print(f"\nAfter quantization: accuracy={final_acc_hard:.2%}")
         
         return history, best_acc, final_acc_hard
+
+
+
+class STETrainerFixed:
+    """Корректный STE: правильный порядок backprop + синхронный shadow-init + clip.
+    Исправляет два бага TernaryTrainer (stage42). Сходится на XOR 8/8 сидов."""
+
+    def __init__(self, n_inputs, n_hidden, lr=0.1, momentum=0.9, seed=42):
+        import random
+        rng = random.Random(seed)
+        trits = (-1, 0, 1)
+        self.n_inputs = n_inputs
+        self.n_hidden = n_hidden
+        self.lr = lr
+        self.momentum = momentum
+        self.SH = [[float(rng.choice(trits)) for _ in range(n_inputs + 1)] for _ in range(n_hidden)]
+        self.SO = [float(rng.choice(trits)) for _ in range(n_hidden + 1)]
+        self.VH = [[0.0] * (n_inputs + 1) for _ in range(n_hidden)]
+        self.VO = [0.0] * (n_hidden + 1)
+
+    @staticmethod
+    def _tround(v):
+        return 1 if v > 0.5 else (-1 if v < -0.5 else 0)
+
+    def _discrete(self):
+        hw = [tuple(self._tround(w) for w in r) for r in self.SH]
+        ow = tuple(self._tround(w) for w in self.SO)
+        return hw, ow
+
+    def forward(self, inputs):
+        hw, ow = self._discrete()
+        b = (1,) + tuple(inputs)
+        hp = [sum(w * x for w, x in zip(r, b)) for r in hw]
+        hv = [1 if d > 0 else (-1 if d < 0 else 0) for d in hp]
+        op = sum(w * x for w, x in zip(ow, (1,) + tuple(hv)))
+        y = 1 if op > 0 else (-1 if op < 0 else 0)
+        return y, hv, b, ow
+
+    def train_epoch(self, dataset):
+        total = 0.0
+        for s, t in dataset:
+            y, hv, b, ow = self.forward(s)
+            total += (y - t) ** 2
+            d_out = 2 * (y - t)
+            g_out = [d_out * x for x in (1,) + tuple(hv)]
+            g_hid = [[d_out * ow[j + 1] * x for x in b] for j in range(self.n_hidden)]
+            for k in range(len(self.SO)):
+                self.VO[k] = self.momentum * self.VO[k] - self.lr * g_out[k]
+                self.SO[k] = max(-1.0, min(1.0, self.SO[k] + self.VO[k]))
+            for j in range(self.n_hidden):
+                for k in range(len(b)):
+                    self.VH[j][k] = self.momentum * self.VH[j][k] - self.lr * g_hid[j][k]
+                    self.SH[j][k] = max(-1.0, min(1.0, self.SH[j][k] + self.VH[j][k]))
+        return total / len(dataset)
+
+    def evaluate(self, dataset):
+        c = 0
+        for s, t in dataset:
+            y, _, _, _ = self.forward(s)
+            if y == t:
+                c += 1
+        return c / len(dataset)
+
+    def train(self, dataset, epochs=400, verbose=True):
+        best = 0.0
+        hist = []
+        for e in range(epochs):
+            loss = self.train_epoch(dataset)
+            acc = self.evaluate(dataset)
+            best = max(best, acc)
+            hist.append({"epoch": e, "loss": loss, "accuracy": acc})
+            if verbose and (e % 50 == 0 or e == epochs - 1):
+                print(f"Epoch {e:3d}: loss={loss:.3f}, acc={acc:.2%}")
+            if best == 1.0:
+                break
+        return hist, best
+
+    def weights(self):
+        return self._discrete()

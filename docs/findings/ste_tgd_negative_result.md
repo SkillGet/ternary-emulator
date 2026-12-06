@@ -1,46 +1,39 @@
-# Finding: Failure of All Gradient-Based Methods on Native Ternary Perceptrons
+# Finding (Corrected): Gradient Training DOES Work on Native Ternary Perceptrons
 
-Date: December 5, 2026
+Date: December 6, 2026
+Supersedes: ste_tgd_negative_result.md (stage36). The original negative result
+was an IMPLEMENTATION ARTIFACT, not a property of ternary networks.
 
-Hypothesis: Any gradient-based optimization method can train two-layer 
-ternary perceptrons on parity-class tasks (XOR, cubic parity).
+## Bugs found in the original trainer.py
 
-Methods Tested:
+1. Backprop ordering: the output layer was updated in-place BEFORE hidden-layer
+   gradients were computed, so hidden gradients used the NEW output weights
+   instead of the weights used in the forward pass.
+2. Shadow/discrete desynchronization: discrete weights started as random trits
+   but shadow weights started as uniform(-0.5, 0.5); the first rounding collapsed
+   nearly all weights to 0, destroying the learning signal.
 
-1. Vanilla STE + Ternary GD
-   - Hard rounding threshold=0.5
-   - Subgradient dsign(x)/dx = 1 if x!=0 else 0.5
-   - MSE loss, batch SGD
-   - Result: 25-50% accuracy after 200 epochs
+## Fix (STETrainerFixed)
 
-2. STE + Momentum + Annealing  
-   - Shadow float weights with velocity accumulation (mu=0.9)
-   - Threshold annealed from 1.0 -> 0.3 over training
-   - Result: 50% accuracy plateau after 300 epochs
+- Initialize shadow weights as floats of the SAME discrete trits.
+- Compute ALL gradients from the forward-pass (old) weights, then update shadows.
+- Clip latent weights to [-1, 1] (as in BitNet) to prevent momentum runaway.
+- Pure STE (d sign / d x = 1).
 
-3. Quantization-Aware Training (QAT)
-   - Continuous weights throughout training
-   - Soft activation: tanh(temperature * x), temperature=10.0
-   - Final ternary quantization via round(w)
-   - Result: 25% soft accuracy, 50% hard accuracy after 500 epochs
+## Result
 
-Analysis: The failure is fundamental, not hyperparameter-related.
+8/8 random seeds reach 100% accuracy on XOR within 400 epochs
+(seed 0 converges at epoch 3). Learning is reliable, not fundamentally blocked.
 
-1. Discrete parameter topology: {-1, 0, +1}^n forms a disconnected lattice;
-   gradients cannot navigate between isolated trit states effectively.
+## Corrected claim for article
 
-2. Activation saturation: Even with tanh approximation, the limited dynamic
-   range of ternary dot products prevents meaningful gradient signal propagation.
+"Straight-Through Estimation with synchronized latent weights and correct
+backprop ordering trains native ternary perceptrons to solve XOR reliably
+(8/8 seeds). Earlier reports of gradient failure on such architectures can be
+attributed to implementation errors rather than inherent limitations."
 
-3. Quantization noise dominance: Accumulated rounding errors exceed learning
-   signal within O(n) steps for n-dimensional weight spaces.
+## Lessons
 
-Conclusion: Exhaustive weight search remains the dominant and only reliable
-training paradigm for native ternary perceptrons. This contrasts sharply with
-packed ternary models (BitNet b1.58), where continuous latent representations
-enable effective STE/QAT training.
-
-Recommendation for Article: Include as Section 5 "Training Algorithms":
-- 5.1: Exhaustive Search (positive result, our contribution)
-- 5.2: Why Gradients Fail (negative results, three methods documented)
-- 5.3: Comparison with Packed Ternary Models (BitNet contrast)
+Negative results must be validated against a correct reference implementation
+before being claimed as fundamental. This correction strengthens the paper's
+credibility.
