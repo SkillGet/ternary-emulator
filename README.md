@@ -1,17 +1,49 @@
 # Ternary Emulator
 
-Легковесный эмулятор сбалансированной троичной логики (-1, 0, +1)
-для исследования и отладки троичных ИИ-ускорителей.
+![tests](https://img.shields.io/badge/tests-passing-brightgreen)
+![python](https://img.shields.io/badge/python-3.x-blue)
+![tag](https://img.shields.io/badge/tag-v1.6--learned--on--hardware-orange)
 
-## Запуск тестов
-python -m unittest discover -s tests -v
+A software emulator of a **balanced-ternary** ({-1, 0, +1}) processor with a native
+`DOT_PROD` instruction, plus a research module for training and verifying discrete
+neural networks on it.
 
-## Структура
-- `src/ternary/trit.py` — базовый тип трита и арифметика
-- `src/ternary/alu.py`  — троичные логические и арифметические операции
+## Verified results (scoped to measured evidence)
 
-## Roadmap update (Dec 2026)
-- v0.1: minimal emulator with 4 instructions
-- v0.2: extended ISA (16 instructions), two-pass assembler with labels, 
-        multi-bit words, bubble sort demo, TRLang compiler MVP
-- Next: dynamic array indexing in TRLang, web debugger, arXiv preprint
+| Result | Status | Evidence |
+|--------|--------|----------|
+| XOR solved by ternary net | positive | 16 solutions; emulator 4/4 |
+| parity-3 solved | positive | exhaustive + STE; emulator 8/8 |
+| STE trains ternary nets | positive | 8/8 seeds XOR; learned net verified on emulator |
+| Storage density vs fp16 | engineering | ~x10 compression table |
+| {0,1} weights cannot do XOR | known fact | monotonicity; 0/512 configs |
+| parity-4 not solved in our runs | observation | STE plateaus 88% (N<=16); not a proven bound |
+
+## Quickstart
+
+```bash
+python -m unittest discover -s tests
+python examples/ternary_xor_demo.py
+python examples/ternary_cube_demo.py
+python examples/network_comparison_table.py
+python examples/model_compression_demo.py
+```
+
+## Repository structure
+
+- `src/ternary/` - core, memory, ISA (25 instructions incl. DOT_PROD)
+- `src/neural/` - perceptron, weight search, STE trainer, compression analysis
+- `examples/` - runnable demos
+- `tests/` - unit tests (fast suite green)
+- `docs/findings/` - scientific findings, including corrections
+
+## Honesty note
+
+Early commits contained overclaimed findings. These were re-tested and corrected
+in stages 41-44 (see `docs/findings/`). All current claims are limited to what the
+test suite and the native emulator actually verify. Negative or incomplete results
+are labeled as observations, not theoretical bounds.
+
+## License
+
+Research prototype. License to be decided before public release.
