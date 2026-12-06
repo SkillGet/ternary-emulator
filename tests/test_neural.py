@@ -226,3 +226,20 @@ class TestSTEParity3(unittest.TestCase):
         tr = STETrainerFixed(n_inputs=3, n_hidden=6, seed=2)
         _, best = tr.train(cube3d_dataset(), epochs=600, verbose=False)
         self.assertEqual(best, 1.0)
+
+
+
+class TestLearnedNetOnEmulator(unittest.TestCase):
+    """Capstone (stage44): STE-learned XOR runs on native emulator via DOT_PROD."""
+
+    def test_ste_learned_xor_runs_on_emulator(self):
+        from src.neural.trainer import STETrainerFixed
+        from src.neural.perceptron import xor_dataset, run_on_emulator
+        tr = STETrainerFixed(n_inputs=2, n_hidden=2, seed=0)
+        _, best = tr.train(xor_dataset(), epochs=400, verbose=False)
+        self.assertEqual(best, 1.0)
+        hw, ow = tr.weights()
+        sym = {1: "+", -1: "-", 0: "0"}
+        res = run_on_emulator(hw[0], hw[1], ow, xor_dataset())
+        for (x1, x2), exp, got in res:
+            self.assertEqual(sym[exp], got)
