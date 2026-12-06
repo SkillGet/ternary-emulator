@@ -209,3 +209,23 @@ class TestBinaryImpossibility(unittest.TestCase):
         ternary_sols = search_weights(data)
         self.assertGreater(len(ternary_sols), 0,
             "Ternary should always find XOR solutions")
+
+
+
+class TestBipolarComparison(unittest.TestCase):
+    """Честное сравнение трёх алфавитов весов на XOR (stage41)."""
+
+    def test_bipolar_solves_xor(self):
+        from src.neural.perceptron import search_bipolar_weights
+        sols = search_bipolar_weights()
+        self.assertEqual(len(sols), 16,
+            "Bipolar exhaustive count changed - recheck neuron definition")
+
+    def test_bipolar_density_higher_than_ternary(self):
+        from src.neural.perceptron import search_bipolar_weights, search_weights, xor_dataset
+        n_bip = len(search_bipolar_weights())
+        n_ter = len(search_weights(xor_dataset()))
+        dens_bip = n_bip / 512.0
+        dens_ter = n_ter / 19683.0
+        self.assertGreater(dens_bip, dens_ter,
+            "Expected bipolar solution density > ternary for XOR")

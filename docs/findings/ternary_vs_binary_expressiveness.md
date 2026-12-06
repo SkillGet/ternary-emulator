@@ -1,45 +1,48 @@
-# Finding: Ternary Weights Enable Parity Computation Impossible for Binary
+# Finding (Corrected): Signed Weights Are the Key Factor for XOR, Not Ternary Alphabet
 
-Date: December 5, 2026
+Date: December 6, 2026
+Supersedes: ternary_vs_binary_expressiveness.md (stage40). Original framing overstated novelty.
 
-Hypothesis: Two-layer perceptrons with strictly non-negative binary weights 
-({0,1}) and step() activation can compute XOR parity function.
+## Experiments (exhaustive search, architecture (3,2)+(3,1), 9 weights incl. biases)
 
-Experiment: Exhaustive search over all possible weight configurations for 
-architecture (3,2)+(3,1):
-- Hidden layer: 2 neurons × 3 weights (bias + x1 + x2) = 6 bits
-- Output layer: 3 weights (bias + h1 + h2) = 3 bits  
-- Total search space: 2^9 = 512 configurations
+| Weight alphabet | Activation | Search space | Solutions | Density |
+|-----------------|------------|--------------|-----------|---------|
+| {0,1}           | step       | 512          | 0         | 0%      |
+| {-1,+1}         | sign       | 512          | 16        | 3.13%   |
+| {-1,0,+1}       | sign       | 19683        | 16        | 0.08%   |
 
-Result: ZERO solutions found.
+## Interpretation
 
-Control experiment: Same architecture with ternary weights {-1, 0, +1}:
-- Search space: 3^9 = 19,683 configurations
-- Solutions found: 16 valid weight assignments
+1. Non-negative {0,1} weights with step activation produce monotone input-output
+   maps. XOR is non-monotone, hence impossible. This is a known property of
+   monotone functions, NOT a new extension of Minsky-Papert (1969), which
+   concerns single-layer linear separability.
 
-Analysis:
+2. Signed weights (bipolar OR ternary) both solve XOR with 2 hidden neurons.
+   The ternary alphabet is NOT necessary for XOR expressiveness.
 
-The failure is not due to insufficient network size or search depth. It stems 
-from a fundamental algebraic property: step() activation with non-negative 
-weights produces monotonically increasing outputs as inputs increase. XOR 
-requires NON-MONOTONIC behavior (output decreases when both inputs are high). 
+3. Solution density: bipolar 3.13% vs ternary 0.08% (~38x higher). For this task,
+   search over bipolar weights is relatively more efficient.
 
-Ternary weights allow negative contributions (w=-1) that create the necessary 
-non-monotonic response surfaces. Without them, no combination of positive 
-weights can produce XOR's characteristic pattern.
+4. Ternary advantages that remain valid: native zero weight (sparse/silent
+   connections), balanced-ternary hardware alignment, log2(3)=1.585 bits of
+   information per weight. These are engineering/hardware arguments, not
+   expressiveness necessity claims.
 
-This extends Minsky & Papert (1969)'s impossibility result from single-layer 
-perceptrons to ALL two-layer perceptrons with non-negative weights.
+## Corrected claim for article
 
-Conclusion:
+"Non-negative binary weights cannot represent parity functions due to
+monotonicity; signed discrete alphabets (bipolar and ternary) both can.
+We quantify solution counts and densities across three weight alphabets,
+with ternary inference verified on a native ternary emulator via DOT_PROD."
 
-Signed representations (ternary {-1,0,+1} or bipolar {-1,+1}) are NECESSARY 
-for computing parity-class functions in feedforward networks with hard threshold 
-activations. Non-negative binary weights, despite being simpler hardware-wise, 
-are expressively inadequate for basic Boolean logic beyond linear separability.
+## Related claims requiring re-verification before preprint
 
-Recommendation for Article: Include as Section 7 "Expressiveness Comparison":
-- Table showing 0 binary solutions vs 16 ternary solutions for XOR
-- Discussion of monotonicity argument
-- Implications for hardware design: ternary arithmetic units justified by 
-  expressive completeness, not just energy efficiency
+- Gradient-method failure: suspected backprop ordering bug in trainer.py
+  (output layer updated BEFORE hidden-layer gradients are computed).
+  Negative result may be an implementation artifact. Re-test required.
+- "Minimum 6 hidden neurons for parity-3": only existence of a 6-neuron
+  solution shown; minimality NOT proven (random search, not exhaustive).
+- "Scalability limit n<=3": observation about random search failure,
+  NOT a proven capacity bound. Constructive solutions for parity-4
+  exist in the literature.

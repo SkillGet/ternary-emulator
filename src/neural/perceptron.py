@@ -422,3 +422,35 @@ def compare_architectures():
         "ratio_bits": round(ternary_bits / binary_bits, 2),
         "ratio_solutions": round(len(ternary_sols) / max(len(binary_sols), 1), 2),
     }
+
+
+BIPOLAR = (-1, 1)
+
+
+def bipolar_neuron(weights, inputs):
+    """Нейрон со знаковыми бинарными весами {-1,+1}, sign-активация."""
+    d = sum(w * x for w, x in zip(weights, inputs))
+    return 1 if d > 0 else (-1 if d < 0 else 0)
+
+
+def search_bipolar_weights(dataset=None):
+    """Полный перебор bipolar-весов для XOR-архитектуры (3,2)+(3,1).
+    Пространство: 2^9 = 512 конфигураций. Возвращает список (h1, h2, ow)."""
+    from itertools import product
+    if dataset is None:
+        dataset = xor_dataset()
+    solutions = []
+    for h1 in product(BIPOLAR, repeat=3):
+        for h2 in product(BIPOLAR, repeat=3):
+            for ow in product(BIPOLAR, repeat=3):
+                ok = True
+                for (x1, x2), y in dataset:
+                    b = (1, x1, x2)
+                    a1 = bipolar_neuron(h1, b)
+                    a2 = bipolar_neuron(h2, b)
+                    if bipolar_neuron(ow, (1, a1, a2)) != y:
+                        ok = False
+                        break
+                if ok:
+                    solutions.append((h1, h2, ow))
+    return solutions
