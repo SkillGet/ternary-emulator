@@ -46,4 +46,6 @@ are labeled as observations, not theoretical bounds.
 
 ## License
 
-Research prototype. License to be decided before public release.
+Research prototype. ## License
+
+MIT License. See [LICENSE](LICENSE).
