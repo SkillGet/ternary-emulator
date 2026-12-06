@@ -214,3 +214,15 @@ class TestSTEConvergence(unittest.TestCase):
         tr = STETrainerFixed(n_inputs=2, n_hidden=2, seed=6)
         _, best = tr.train(xor_dataset(), epochs=400, verbose=False)
         self.assertEqual(best, 1.0)
+
+
+
+class TestSTEParity3(unittest.TestCase):
+    """Positive result (stage43): corrected STE solves parity-3."""
+
+    def test_fixed_ste_converges_parity3(self):
+        from src.neural.trainer import STETrainerFixed
+        from src.neural.perceptron import cube3d_dataset
+        tr = STETrainerFixed(n_inputs=3, n_hidden=6, seed=2)
+        _, best = tr.train(cube3d_dataset(), epochs=600, verbose=False)
+        self.assertEqual(best, 1.0)

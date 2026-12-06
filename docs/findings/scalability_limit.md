@@ -1,45 +1,42 @@
-# Finding: Scalability Limit of Native Ternary Perceptrons
+# Finding (Corrected): Scalability of Native Ternary Perceptrons - Empirical Observations
 
-Date: December 5, 2026
+Date: December 6, 2026
+Supersedes: scalability_limit.md (stage39). Prior wording claimed a proven
+boundary; corrected to scoped observations.
 
-Hypothesis: Two-layer ternary perceptrons with sign() activation can solve 
-parity functions of arbitrary dimensionality via exhaustive output-layer search.
+## Measured results (this repository)
 
-Experiments Conducted:
+| Task      | Method              | Hidden N | Outcome                          |
+|-----------|---------------------|----------|----------------------------------|
+| XOR (n=2) | exhaustive          | 2        | 16 solutions; emulator 4/4       |
+| parity-3  | exhaustive (output) | 6        | solution found; emulator 8/8     |
+| parity-3  | STE (fixed)         | 6        | 1/3 seeds reach 100%             |
+| parity-4  | random exhaustive   | 8, 12    | no solution (100/50 configs)     |
+| parity-4  | STE (fixed)         | 8, 12    | best 88% (14/16)                 |
+| parity-4  | STE (fixed)         | 16       | 0/6 seeds 100%; all plateau 88%  |
 
-1. XOR (n=2): Solved exhaustively. 16 valid solutions found in 168 ms.
-   Architecture: (3,2)+(3,1), 12 weights total.
+## What this DOES show
 
-2. Cubic Parity (n=3): Solved empirically. Minimum capacity N=6 hidden neurons.
-   Architecture: (4,6)+(7,1), 38 weights total. Search time: 26 ms per config.
+Within our weight alphabet {-1,0,+1}, sign activation, and our optimizers
+(random output-layer search; STE with momentum + latent clip), parity-4 was not
+solved in the tested budgets, while parity-2 and parity-3 were.
 
-3. Hypercube 4D (n=4): NOT SOLVED. Tested two configurations:
-   - N=8 hidden neurons, 100 random configs: no solution in 60 seconds
-   - N=12 hidden neurons, 50 random configs: no solution in 6 minutes
-   
-   Total search space explored: ~5×10^12 configurations out of 3^60 ≈ 4×10^28.
+## What this DOES NOT show
 
-Analysis:
+It does NOT prove a capacity lower bound or a fundamental scalability limit.
+Constructive depth-2 threshold solutions for parity-n exist in the literature
+(using larger integer weights and/or more units). Our restriction to ternary
+weights and our specific optimizers is the limiting factor, not a theorem.
 
-The failure at n=4 is consistent with theoretical lower bounds for parity 
-functions in neural networks. Minsky & Papert (1969) showed that single-layer 
-perceptrons cannot compute XOR; the multi-layer extension requires exponential 
-growth in hidden units for higher-order parity. Our empirical data suggests 
-that native ternary architectures face a similar barrier but shifted upward:
+## Minimality note
 
-- Binary perceptrons: require O(2^n) hidden units for n-bit parity
-- Ternary perceptrons: appear to require O(3^(n/2)) hidden units based on our 
-  observations (solves n=3 with N=6, fails at n=4 even with N=12)
+A 6-hidden-neuron solution for parity-3 EXISTS (found by search and by STE).
+Minimality (that 4 or 5 neurons cannot work) is NOT proven; random search over a
+tiny fraction of the configuration space is not evidence of impossibility.
 
-Conclusion:
+## Corrected claim for article
 
-Two-layer ternary perceptrons with sign() activation are practically limited 
-to parity functions of up to 3 variables when trained via exhaustive search. 
-For higher-dimensional problems, either deeper architectures or alternative 
-training paradigms (e.g., learned embeddings followed by quantization) would 
-be required.
-
-Recommendation for Article: Include as Section 6 "Scalability Analysis":
-- Table comparing XOR, Cubic Parity, and Hypercube 4D results
-- Discussion of theoretical implications for ternary network design
-- Future work directions: 3-layer architectures, hybrid training approaches
+"We empirically characterize training difficulty of native ternary perceptrons
+on parity tasks: n<=3 solved by exhaustive search and by corrected STE; n=4
+plateaued at 88% under STE (N up to 16) and was not found by random search.
+These are observations about our procedures, not theoretical bounds."
